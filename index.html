@@ -620,8 +620,13 @@
     const auth = getAuth(fbApp);
     const db = getFirestore(fbApp);
 
-    const colRef = (name) => collection(db, 'artifacts', appId, 'public', 'data', name);
-    const docRef = (name, id) => doc(db, 'artifacts', appId, 'public', 'data', name, id);
+    const isPreviewEnv = typeof __firebase_config !== 'undefined' && Boolean(__firebase_config);
+const colRef = (name) => isPreviewEnv
+  ? collection(db, 'artifacts', appId, 'public', 'data', name)
+  : collection(db, name);
+const docRef = (name, id) => isPreviewEnv
+  ? doc(db, 'artifacts', appId, 'public', 'data', name, id)
+  : doc(db, name, id);
 
     // ==================== 色票與常數 ====================
     const PROJECT_COLORS = [

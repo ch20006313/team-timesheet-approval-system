@@ -384,12 +384,46 @@
               </div>
             </div>
           </div>
+
+          <!-- 休假備註（假別）＋ 代理人（並排下拉式選單） -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1.5">假別／備註</label>
+              <select id="leaveTypeSelect"
+                class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]">
+                <option value="">請選擇假別</option>
+                <option value="公假">公假</option>
+                <option value="事假">事假</option>
+                <option value="病假">病假</option>
+                <option value="特休">特休</option>
+                <option value="出差">出差</option>
+                <option value="曠職">曠職</option>
+                <option value="產假">產假</option>
+                <option value="喪假">喪假</option>
+                <option value="其他">其他</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1.5">代理人</label>
+              <select id="leaveProxySelect"
+                class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]">
+                <option value="">無代理人</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 當假別選擇「其他」時出現填寫欄（匯出對應 Excel V 欄） -->
+          <div id="leaveOtherNoteWrap" class="hidden">
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">其他假別說明（匯出至加班表 V 欄）</label>
+            <input type="text" id="leaveOtherNoteInput" maxlength="100" placeholder="請填寫其他休假事由或說明..."
+              class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
         </div>
 
-        <!-- 備註（工時與休假皆保留） -->
-        <div>
+        <!-- 工作工時備註（僅工作工時模式顯示） -->
+        <div id="workNoteSection">
           <label class="block text-xs font-semibold text-gray-700 mb-1.5">備註（選填）</label>
-          <textarea id="entryNoteInput" rows="2" placeholder="填寫工作內容說明或假別備註（例：特休、事假、病假、公假、現場勘查）"
+          <textarea id="entryNoteInput" rows="2" placeholder="填寫工作內容說明（例：現場勘查、簡報製作）"
             class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></textarea>
         </div>
 
@@ -418,10 +452,22 @@
       </div>
       <form id="projectForm" class="p-6 space-y-4 overflow-y-auto">
         <input type="hidden" id="projectEditId" value="" />
-        <div>
-          <label class="block text-xs font-semibold text-gray-700 mb-1.5">專案名稱</label>
-          <input type="text" id="projectNameInput" required maxlength="120" placeholder="例如：115RREA1106S橋頭區..."
-            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">專案名稱</label>
+            <input type="text" id="projectNameInput" required maxlength="120" placeholder="例如：115RREA1106S橋頭區..."
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">專案類型</label>
+            <select id="projectCategorySelect"
+              class="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]">
+              <option value="估價">估價</option>
+              <option value="查估">查估</option>
+              <option value="用地">用地</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -667,6 +713,9 @@
     ];
     const WEEKDAY_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
     const WEEKDAY_FULL = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他'];
+    const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '曠職', '產假', '喪假', '其他'];
+    const LEAVE_SCHEDULE_KEY = '__LEAVE_SCHEDULE__';
 
     // ==================== 全域狀態 ====================
     const state = {
@@ -683,6 +732,7 @@
       approvalTab: 'pending',
       expandedApprovalIds: new Set(),
       overviewProjectSearch: '',
+      overviewCategory: '估價',
       entryProjectOptions: [],
       approvalFilterUserId: 'all',
       approvalFilterMonth: '',
@@ -846,20 +896,8 @@
       return String((e && (e.note ?? e.description)) || '').trim();
     }
     // 統一取得休假資訊（整天休假內部預設時間 08:30-17:30、8小時，供加班統計與未來打卡整合）
-    function getLeaveInfo(e) {
-      if (!isLeaveEntry(e)) return null;
-      const full = isFullDayLeave(e);
-      const hours = full ? 8 : getEntryHours(e);
-      const startTime = full ? (e.leaveStartTime || '08:30') : (e.leaveStartTime || '');
-      const endTime = full ? (e.leaveEndTime || '17:30') : (e.leaveEndTime || '');
-      return {
-        isFullDay: full,
-        hours,
-        startTime,
-        endTime,
-        timeRange: (startTime && endTime) ? `${startTime}–${endTime}` : '',
-        note: getEntryNote(e),
-      };
+    function getProjectCategory(p) {
+      return (p && PROJECT_CATEGORIES.includes(p.category)) ? p.category : '估價';
     }
 
     // 判斷是否為月報表「直接顯示備註內容」的二個指定專案
@@ -871,6 +909,63 @@
         s.startsWith('其他(含評選、商務') ||
         s.startsWith('會議(含公聽會、審查會、公司內部會議')
       );
+    }
+
+    // 判斷是否為「各類型皆顯示」的共用專案
+    function isSharedAllCategoryProject(p) {
+      const raw = String((p && p.name) || '').replace(/\s+/g, '');
+      return raw === '行政會計' || raw === '休假' || isNoteOverrideProjectName(raw);
+    }
+
+    function getLeaveTypeLabel(e) {
+      if (e && e.leaveType && LEAVE_TYPES.includes(e.leaveType)) return e.leaveType;
+      const note = getEntryNote(e);
+      for (const t of LEAVE_TYPES) {
+        if (t !== '其他' && note.includes(t)) return t;
+      }
+      return '其他';
+    }
+
+    function getLeaveOtherNote(e) {
+      if (e && typeof e.leaveOtherNote === 'string' && e.leaveOtherNote.trim()) {
+        return e.leaveOtherNote.trim();
+      }
+      if (getLeaveTypeLabel(e) !== '其他') return '';
+      const note = getEntryNote(e);
+      if (!note || note === '其他') return '';
+      return note.replace(/^其他[:：]\s*/, '').trim();
+    }
+
+    function getLeaveProxyDisplayName(e) {
+      if (!e) return '';
+      if (e.leaveProxyId) {
+        const u = getUserById(e.leaveProxyId);
+        if (u) return getUserDisplayName(u);
+      }
+      return String(e.leaveProxyName || '').trim();
+    }
+
+    // 統一取得休假資訊（整天休假內部預設時間 08:30-17:30、8小時，含假別、其他說明與代理人）
+    function getLeaveInfo(e) {
+      if (!isLeaveEntry(e)) return null;
+      const full = isFullDayLeave(e);
+      const hours = full ? 8 : getEntryHours(e);
+      const startTime = full ? (e.leaveStartTime || '08:30') : (e.leaveStartTime || '');
+      const endTime = full ? (e.leaveEndTime || '17:30') : (e.leaveEndTime || '');
+      const leaveType = getLeaveTypeLabel(e);
+      const otherNote = getLeaveOtherNote(e);
+      const proxyName = getLeaveProxyDisplayName(e);
+      return {
+        isFullDay: full,
+        hours,
+        startTime,
+        endTime,
+        timeRange: (startTime && endTime) ? `${startTime}-${endTime}` : '',
+        leaveType,
+        otherNote,
+        proxyName,
+        note: getEntryNote(e),
+      };
     }
     function formatHoursShort(h) {
       const rounded = Math.round(Number(h || 0) * 100) / 100;
@@ -1222,7 +1317,7 @@
         state.overtimeMonth = today.slice(0, 7);
         state.overtimeFilterUserId = 'all';
         state.overviewViewUserId = user.uid;
-        state.monthlyReportUserId = user.uid;
+        state.monthlyReportUserId = (profileData.role === 'manager') ? user.uid : LEAVE_SCHEDULE_KEY;
         state.monthlyReportYear = Number(today.slice(0, 4));
         state.monthlyReportScrollMonth = today.slice(0, 7);
         state.activePage = 'daily';
@@ -1325,14 +1420,14 @@
 
       const pendingCount = state.dailySubmissions.filter(s => s.status === 'submitted').length;
 
-      // 所有人皆可見：日報填寫、紀錄總覽、加班統計
+      // 所有人皆可見：日報填寫、紀錄總覽、月報表(非主管顯示休假表)、加班統計
       const items = [
         { id: 'daily', label: '日報填寫', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' },
         { id: 'overview', label: '紀錄總覽', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+        { id: 'monthly', label: isManager() ? '月報表' : '休假表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
       ];
       if (isManager()) {
         items.push(
-          { id: 'monthly', label: '月報表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
           { id: 'approvals', label: '審核管理', badge: pendingCount, icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
           { id: 'reports', label: '彙總與匯出', icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' }
         );
@@ -1368,7 +1463,7 @@
       switch (state.activePage) {
         case 'daily': container.innerHTML = renderDailyPage(); break;
         case 'overview': container.innerHTML = renderOverviewPage(); break;
-        case 'monthly': container.innerHTML = isManager() ? renderMonthlyReportPage() : renderDailyPage(); break;
+        case 'monthly': container.innerHTML = renderMonthlyReportPage(); break;
         case 'approvals': container.innerHTML = isManager() ? renderApprovalsPage() : renderDailyPage(); break;
         case 'reports': container.innerHTML = isManager() ? renderReportsPage() : renderDailyPage(); break;
         case 'overtime': container.innerHTML = renderOvertimePage(); break;
@@ -1646,6 +1741,8 @@
                 ? `<span class="ml-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold tabular-nums">${escapeHtml(e.leaveStartTime)}–${escapeHtml(e.leaveEndTime)}</span>`
                 : ''))
         : '';
+        const leaveProxyName = leave ? getLeaveProxyDisplayName(e) : '';
+      const leaveProxyBadge = leaveProxyName ? `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium">代理人：${escapeHtml(leaveProxyName)}</span>` : '';
 
       return `
         <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70 transition">
@@ -1656,6 +1753,8 @@
               <span class="break-words">${escapeHtml(labelName)}</span>
             </span>
             ${leaveTimeBadge}
+            ${leaveTimeBadge}
+            ${leaveProxyBadge}
             <span class="text-sm ${note ? 'text-gray-600' : 'text-gray-400'} break-words">${note ? escapeHtml(note) : '無備註'}</span>
           </div>
           <div class="flex items-center justify-end gap-4 shrink-0">
@@ -1773,11 +1872,19 @@
           ? `${leaveFullDays}天`
           : formatHoursShort(leaveWeekHours);
 
+      const activeCat = state.overviewCategory || '估價';
       const overviewKw = (state.overviewProjectSearch || '').trim().toLowerCase();
-      const hasMatchedProject = !overviewKw || rowProjects.some(p => (p.name || '').toLowerCase().includes(overviewKw));
+      const matchOverviewProject = (p) => {
+        const catOk = isSharedAllCategoryProject(p) || getProjectCategory(p) === activeCat;
+        const kwOk = !overviewKw || (p.name || '').toLowerCase().includes(overviewKw);
+        return catOk && kwOk;
+      };
+      const hasMatchedProject = rowProjects.some(matchOverviewProject);
 
       const projectRowsHtml = rowProjects.map(p => {
-        const matched = !overviewKw || (p.name || '').toLowerCase().includes(overviewKw);
+        const projCat = getProjectCategory(p);
+        const isShared = isSharedAllCategoryProject(p);
+        const matched = matchOverviewProject(p);
         const projTotal = userWeekEntries
           .filter(e => !isLeaveEntry(e) && e.projectId === p.id)
           .reduce((s, e) => s + getEntryHours(e), 0);
@@ -1820,7 +1927,7 @@
         }).join('');
 
         return `
-          <tr data-project-row="1" data-project-name="${escapeHtml((p.name || '').toLowerCase())}" class="border-t border-gray-100 hover:bg-gray-50/40 transition ${matched ? '' : 'hidden'}">
+          <tr data-project-row="1" data-project-name="${escapeHtml((p.name || '').toLowerCase())}" data-project-cat="${escapeHtml(projCat)}" data-project-shared="${isShared ? '1' : '0'}" class="border-t border-gray-100 hover:bg-gray-50/40 transition ${matched ? '' : 'hidden'}">
             <td class="px-3.5 py-3 align-middle">
               <div class="flex items-start gap-2.5" title="${escapeHtml(p.name)}">
                 <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style="background:${escapeHtml(p.color || '#4F46E5')}"></span>
@@ -1907,9 +2014,9 @@
                 <thead>
                   <tr class="bg-gray-50/80 border-b border-gray-200">
                     <th class="px-3.5 py-2.5 text-left text-xs font-semibold text-gray-600">
-                      <div class="flex items-center gap-2">
+                      <div class="flex items-center gap-2 flex-wrap">
                         <span class="shrink-0">專案</span>
-                        <div class="relative flex-1 min-w-[110px] max-w-[260px]">
+                        <div class="relative w-[145px] sm:w-[175px] shrink-0">
                           <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
                           </svg>
@@ -1919,6 +2026,18 @@
                             class="w-full pl-7 pr-6 py-1 text-xs font-normal text-gray-800 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
                           <button type="button" id="overviewProjectSearchClear" onclick="window.app.clearOverviewProjectSearch()"
                             class="${state.overviewProjectSearch ? '' : 'hidden'} absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-[11px] px-0.5" title="清除搜尋">✕</button>
+                        </div>
+                        <div class="inline-flex items-center gap-1 shrink-0">
+                          ${PROJECT_CATEGORIES.map(cat => `
+                            <button type="button" onclick="window.app.setOverviewCategory('${cat}')"
+                              class="px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                                activeCat === cat
+                                  ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-xs'
+                                  : 'bg-white text-gray-700 border-gray-300 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
+                              }">
+                              ${cat}
+                            </button>
+                          `).join('')}
                         </div>
                       </div>
                     </th>
@@ -1980,24 +2099,27 @@
       `;
     }
 
-    // ==================== 頁面 2B：月報表（僅主管可見，全年 12 月同頁呈現、週一～週日） ====================
+    // ==================== 頁面 2B：月報表 / 全員休假表 ====================
     function renderMonthlyReportPage() {
       const today = getTodayStr();
       const todayYear = Number(today.slice(0, 4));
       const todayMonth = Number(today.slice(5, 7));
       const year = state.monthlyReportYear || todayYear;
-      const targetUid = (state.monthlyReportUserId && getUserById(state.monthlyReportUserId))
+      const mgr = isManager();
+      const isLeaveScheduleMode = !mgr || state.monthlyReportUserId === LEAVE_SCHEDULE_KEY;
+      const targetUid = (!isLeaveScheduleMode && state.monthlyReportUserId && getUserById(state.monthlyReportUserId))
         ? state.monthlyReportUserId
         : state.authUser.uid;
       const targetUser = getUserById(targetUid);
       const MONTH_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 
-      // 預先依日期分組該成員整年度紀錄
-      const userYearEntries = state.timeEntries.filter(
-        e => e.userId === targetUid && String(e.workDate || '').startsWith(`${year}-`)
-      );
+      // 依模式預先分組該年度紀錄
       const byDateMap = new Map();
-      userYearEntries.forEach(e => {
+      const yearEntries = isLeaveScheduleMode
+        ? state.timeEntries.filter(e => isLeaveEntry(e) && String(e.workDate || '').startsWith(`${year}-`))
+        : state.timeEntries.filter(e => e.userId === targetUid && String(e.workDate || '').startsWith(`${year}-`));
+
+      yearEntries.forEach(e => {
         if (!byDateMap.has(e.workDate)) byDateMap.set(e.workDate, []);
         byDateMap.get(e.workDate).push(e);
       });
@@ -2006,7 +2128,7 @@
         const mNum = mIdx + 1;
         const ym = `${year}-${pad2(mNum)}`;
         const lastDay = new Date(year, mNum, 0).getDate();
-        const firstWd = new Date(year, mIdx, 1).getDay(); // 0=日, 1=一...6=六
+        const firstWd = new Date(year, mIdx, 1).getDay();
         const leadBlanks = firstWd === 0 ? 6 : firstWd - 1;
         const totalCells = Math.ceil((leadBlanks + lastDay) / 7) * 7;
 
@@ -2023,43 +2145,58 @@
             const isTodayCell = dateStr === today;
             const isWeekend = j >= 5;
             const dayEnts = byDateMap.get(dateStr) || [];
-
-            const workItems = new Map();
-            let hasFullLeave = false;
-            let partialLeaveHours = 0;
-
-            dayEnts.forEach(e => {
-              if (isLeaveEntry(e)) {
-                if (isFullDayLeave(e)) {
-                  hasFullLeave = true;
-                } else {
-                  partialLeaveHours = Math.round((partialLeaveHours + getEntryHours(e)) * 100) / 100;
-                }
-              } else {
-                const proj = getProjectById(e.projectId);
-                const projName = proj ? proj.name : '（已刪除專案）';
-                const note = getEntryNote(e);
-                const displayLabel = (isNoteOverrideProjectName(projName) && note) ? note : projName;
-                const hrs = getEntryHours(e);
-                workItems.set(displayLabel, Math.round(((workItems.get(displayLabel) || 0) + hrs) * 100) / 100);
-              }
-            });
-
             const lines = [];
-            workItems.forEach((hrs, label) => {
-              lines.push(
-                `<div class="text-[12px] leading-snug text-gray-900 break-words">${escapeHtml(label)}-<span class="font-semibold tabular-nums" style="color:#0070C0;">${formatNumClean(hrs)}H</span></div>`
+
+            if (isLeaveScheduleMode) {
+              // 全員休假表模式：列出當天所有人的休假
+              const sortedLeaves = [...dayEnts].sort((a, b) =>
+                getUserDisplayName(getUserById(a.userId)).localeCompare(getUserDisplayName(getUserById(b.userId)), 'zh-Hant')
               );
-            });
-            if (hasFullLeave) {
-              lines.push(
-                `<div class="text-[13px] leading-snug font-semibold mt-1" style="color:#C55A11;">休假</div>`
-              );
-            }
-            if (partialLeaveHours > 0) {
-              lines.push(
-                `<div class="text-[12px] leading-snug font-semibold tabular-nums" style="color:#C55A11;">休假-${formatNumClean(partialLeaveHours)}H</div>`
-              );
+              sortedLeaves.forEach(e => {
+                const uName = getUserDisplayName(getUserById(e.userId));
+                const info = getLeaveInfo(e);
+                if (!info) return;
+                const leaveLabel = info.isFullDay
+                  ? '休假'
+                  : `休假(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
+                const proxyTag = info.proxyName
+                  ? `<span class="text-[10px] text-gray-500 font-normal"> (代:${escapeHtml(info.proxyName)})</span>`
+                  : '';
+                lines.push(
+                  `<div class="text-[12px] leading-snug break-words"><span class="font-semibold text-gray-900">${escapeHtml(uName)}</span> <span class="font-semibold tabular-nums" style="color:#C55A11;">${escapeHtml(leaveLabel)}</span>${proxyTag}</div>`
+                );
+              });
+            } else {
+              // 個人月報表模式（主管檢視自己或成員）
+              const workItems = new Map();
+              let hasFullLeave = false;
+              let partialLeaveHours = 0;
+
+              dayEnts.forEach(e => {
+                if (isLeaveEntry(e)) {
+                  if (isFullDayLeave(e)) hasFullLeave = true;
+                  else partialLeaveHours = Math.round((partialLeaveHours + getEntryHours(e)) * 100) / 100;
+                } else {
+                  const proj = getProjectById(e.projectId);
+                  const projName = proj ? proj.name : '（已刪除專案）';
+                  const note = getEntryNote(e);
+                  const displayLabel = (isNoteOverrideProjectName(projName) && note) ? note : projName;
+                  const hrs = getEntryHours(e);
+                  workItems.set(displayLabel, Math.round(((workItems.get(displayLabel) || 0) + hrs) * 100) / 100);
+                }
+              });
+
+              workItems.forEach((hrs, label) => {
+                lines.push(
+                  `<div class="text-[12px] leading-snug text-gray-900 break-words">${escapeHtml(label)}-<span class="font-semibold tabular-nums" style="color:#0070C0;">${formatNumClean(hrs)}H</span></div>`
+                );
+              });
+              if (hasFullLeave) {
+                lines.push(`<div class="text-[13px] leading-snug font-semibold mt-1" style="color:#C55A11;">休假</div>`);
+              }
+              if (partialLeaveHours > 0) {
+                lines.push(`<div class="text-[12px] leading-snug font-semibold tabular-nums" style="color:#C55A11;">休假-${formatNumClean(partialLeaveHours)}H</div>`);
+              }
             }
 
             cells.push(`
@@ -2072,17 +2209,17 @@
           weeks.push(`<tr>${cells.join('')}</tr>`);
         }
 
+        const headerTargetName = isLeaveScheduleMode ? '全體成員休假表' : getUserDisplayName(targetUser);
         return `
           <section id="monthly-cal-${ym}" class="scroll-mt-36 card p-4 sm:p-5 overflow-x-auto">
             <div class="flex items-stretch gap-3 min-w-[880px]">
-              <!-- 左側直書月份標題 -->
               <div class="w-9 shrink-0 flex flex-col items-center justify-center text-gray-900 text-base font-semibold tracking-widest select-none"
                 style="writing-mode: vertical-rl; text-orientation: upright;">
                 ${MONTH_ZH[mIdx]}
               </div>
               <div class="flex-1">
                 <div class="flex items-center justify-between mb-2">
-                  <span class="text-sm font-bold text-gray-800 tabular-nums">${year} 年 ${mNum} 月 — ${escapeHtml(getUserDisplayName(targetUser))}</span>
+                  <span class="text-sm font-bold text-gray-800 tabular-nums">${year} 年 ${mNum} 月 — ${escapeHtml(headerTargetName)}</span>
                   ${year === todayYear && mNum === todayMonth ? '<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold">本月</span>' : ''}
                 </div>
                 <table class="w-full table-fixed border-collapse border-2 border-gray-900">
@@ -2109,20 +2246,24 @@
 
       return `
         <div class="space-y-5">
-          <!-- 置頂固定控制列（滑鼠滾輪或 PageUp/PageDown 上下瀏覽各月時保持可見） -->
           <div class="sticky top-0 z-20 bg-[#FAFAF9]/95 backdrop-blur-sm pt-1 pb-3 border-b border-gray-200 space-y-3">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h1 class="page-title">月報表</h1>
-                <p class="muted-text mt-0.5">全年 12 個月同頁顯示，可使用滾輪、PageUp／PageDown 或點選月份按鈕快速移動。</p>
+                <h1 class="page-title">${mgr ? '月報表' : '休假表'}</h1>
+                <p class="muted-text mt-0.5">${isLeaveScheduleMode ? '檢視全體成員休假行事曆（全年 12 個月同頁顯示，支援滾輪與 PageUp／PageDown）。' : '全年 12 個月同頁顯示，可使用滾輪、PageUp／PageDown 或點選月份按鈕快速移動。'}</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
-                <select onchange="window.app.setMonthlyReportUser(this.value)"
-                  class="px-3 py-2 border border-gray-300 rounded-lg text-sm font-semibold bg-white text-gray-800">
-                  ${state.users.map(u => `
-                    <option value="${u.id}" ${u.id === targetUid ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.id === state.authUser.uid ? '（本人）' : ''}</option>
-                  `).join('')}
-                </select>
+                ${mgr ? `
+                  <select onchange="window.app.setMonthlyReportUser(this.value)"
+                    class="px-3 py-2 border border-gray-300 rounded-lg text-sm font-semibold bg-white text-gray-800">
+                    <option value="${LEAVE_SCHEDULE_KEY}" ${isLeaveScheduleMode ? 'selected' : ''}>休假表（全體成員）</option>
+                    ${state.users.map(u => `
+                      <option value="${u.id}" ${(!isLeaveScheduleMode && u.id === targetUid) ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.id === state.authUser.uid ? '（本人）' : ''}</option>
+                    `).join('')}
+                  </select>
+                ` : `
+                  <span class="px-3 py-2 rounded-lg bg-orange-50 border border-orange-200 text-xs font-semibold" style="color:#C55A11;">全體成員休假表</span>
+                `}
                 <div class="inline-flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden">
                   <button type="button" onclick="window.app.shiftMonthlyReportYear(-1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">◀</button>
                   <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
@@ -2131,7 +2272,6 @@
               </div>
             </div>
 
-            <!-- 1~12 月快速定位列 -->
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs text-gray-500 mr-1">快速跳至月份：</span>
               ${Array.from({ length: 12 }, (_, idx) => {
@@ -2151,7 +2291,6 @@
             </div>
           </div>
 
-          <!-- 12 個月報表本體 -->
           <div class="space-y-6">
             ${monthsHtml}
           </div>
@@ -2724,6 +2863,7 @@
                                 <div class="text-xs leading-snug">
                                   <span class="font-semibold tabular-nums" style="color:#C55A11;">${l.isFullDay ? '整天' : `${formatNumClean(l.hours)}h`}（${escapeHtml(l.timeRange || '08:30–17:30')}）</span>
                                   ${l.note ? `<span class="text-gray-600 ml-1">${escapeHtml(l.note)}</span>` : ''}
+                                  ${l.proxyName ? `<span class="text-amber-700 ml-1.5">（代：${escapeHtml(l.proxyName)}）</span>` : ''}
                                 </div>
                               `).join('');
                           return `
@@ -2801,6 +2941,7 @@
                       <div class="flex items-center gap-2.5 flex-wrap">
                         <span class="w-3 h-3 rounded-full shrink-0" style="background:${escapeHtml(p.color || '#4F46E5')}"></span>
                         <span class="text-sm font-bold text-gray-900 break-words">${escapeHtml(p.name)}</span>
+                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${isSharedAllCategoryProject(p) ? 'bg-slate-100 text-slate-600' : 'bg-indigo-50 text-[#4F46E5]'}">${isSharedAllCategoryProject(p) ? '各類型共用' : escapeHtml(getProjectCategory(p))}</span>
                         ${p.archived ? '<span class="px-2 py-0.5 rounded text-[11px] bg-gray-200 text-gray-600 font-medium">已封存</span>' : ''}
                         ${deadlineHtml}
                       </div>
@@ -2923,6 +3064,18 @@
       document.getElementById('leavePartialFields').classList.toggle('hidden', checked);
     }
 
+    function syncLeaveTypeUI() {
+      const isOther = document.getElementById('leaveTypeSelect').value === '其他';
+      document.getElementById('leaveOtherNoteWrap').classList.toggle('hidden', !isOther);
+    }
+
+    function populateLeaveProxyDropdown(selectedProxyId = '') {
+      const sel = document.getElementById('leaveProxySelect');
+      sel.innerHTML = '<option value="">無代理人</option>' + state.users.map(u =>
+        `<option value="${u.id}" ${u.id === selectedProxyId ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}</option>`
+      ).join('');
+    }
+
     function populateEntryProjectDropdown(selectedProjectId = '') {
       const hiddenEl = document.getElementById('entryProjectSelect');
       const searchEl = document.getElementById('entryProjectSearchInput');
@@ -3015,6 +3168,7 @@
       const workBtn = document.getElementById('modeWorkBtn');
       const leaveBtn = document.getElementById('modeLeaveBtn');
       const workSec = document.getElementById('workFieldsSection');
+      const workNoteSec = document.getElementById('workNoteSection');
       const leaveSec = document.getElementById('leaveFieldsSection');
       const saveBtn = document.getElementById('entrySaveBtn');
 
@@ -3022,15 +3176,18 @@
         leaveBtn.className = 'py-2 text-sm font-semibold rounded-md bg-white text-[#4F46E5] shadow-sm transition';
         workBtn.className = 'py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
         workSec.classList.add('hidden');
+        workNoteSec.classList.add('hidden');
         leaveSec.classList.remove('hidden');
         saveBtn.textContent = '儲存休假';
         syncLeaveFullDayUI();
+        syncLeaveTypeUI();
         updateLeaveEndTimePreview();
       } else {
         workBtn.className = 'py-2 text-sm font-semibold rounded-md bg-white text-[#4F46E5] shadow-sm transition';
         leaveBtn.className = 'py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
         leaveSec.classList.add('hidden');
         workSec.classList.remove('hidden');
+        workNoteSec.classList.remove('hidden');
         saveBtn.textContent = '儲存工時';
       }
     }
@@ -3056,6 +3213,7 @@
 
       const actualMode = editEntry ? (isLeaveEntry(editEntry) ? 'leave' : 'work') : mode;
       populateEntryProjectDropdown(editEntry ? (editEntry.projectId || '') : projectId);
+      populateLeaveProxyDropdown(editEntry ? (editEntry.leaveProxyId || '') : '');
 
       if (actualMode === 'work') {
         document.getElementById('entryHoursInput').value = editEntry ? formatNumClean(getEntryHours(editEntry)) : '';
@@ -3063,11 +3221,15 @@
         document.getElementById('leaveHoursInput').value = '';
         document.getElementById('leaveStartTimeInput').value = '08:30';
         document.getElementById('leaveEndTimeDisplay').value = '';
+        document.getElementById('leaveTypeSelect').value = '';
+        document.getElementById('leaveOtherNoteInput').value = '';
       } else {
         const isFull = editEntry ? isFullDayLeave(editEntry) : false;
         document.getElementById('leaveFullDayCheckbox').checked = isFull;
         document.getElementById('leaveHoursInput').value = (editEntry && !isFull) ? formatNumClean(getEntryHours(editEntry)) : '';
         document.getElementById('leaveStartTimeInput').value = (editEntry && editEntry.leaveStartTime) ? editEntry.leaveStartTime : '08:30';
+        document.getElementById('leaveTypeSelect').value = editEntry ? getLeaveTypeLabel(editEntry) : '';
+        document.getElementById('leaveOtherNoteInput').value = editEntry ? getLeaveOtherNote(editEntry) : '';
         document.getElementById('entryHoursInput').value = '';
         updateLeaveEndTimePreview();
       }
@@ -3084,6 +3246,7 @@
     }
 
     document.getElementById('leaveFullDayCheckbox').addEventListener('change', syncLeaveFullDayUI);
+    document.getElementById('leaveTypeSelect').addEventListener('change', syncLeaveTypeUI);
     document.getElementById('leaveStartTimeInput').addEventListener('input', updateLeaveEndTimePreview);
 
     setupSmartHoursDropdown(
@@ -3157,6 +3320,21 @@
           updatedAt: serverTimestamp(),
         };
       } else {
+        const leaveType = document.getElementById('leaveTypeSelect').value;
+        if (!leaveType) {
+          errBox.textContent = '請選擇休假假別／備註。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        const leaveOtherNote = leaveType === '其他'
+          ? document.getElementById('leaveOtherNoteInput').value.trim()
+          : '';
+        const leaveProxyId = document.getElementById('leaveProxySelect').value || '';
+        const leaveProxyName = leaveProxyId ? getUserDisplayName(getUserById(leaveProxyId)) : '';
+        const leaveNoteText = leaveType === '其他'
+          ? (leaveOtherNote ? `其他：${leaveOtherNote}` : '其他')
+          : leaveType;
+
         const isFullDay = document.getElementById('leaveFullDayCheckbox').checked;
         if (isFullDay) {
           const otherEntries = state.timeEntries.filter(e => e.userId === uid && e.workDate === workDate && e.id !== editId);
@@ -3176,7 +3354,11 @@
             leaveFullDay: true,
             leaveStartTime: '08:30',
             leaveEndTime: '17:30',
-            note,
+            leaveType,
+            leaveOtherNote,
+            leaveProxyId,
+            leaveProxyName,
+            note: leaveNoteText,
             updatedAt: serverTimestamp(),
           };
         } else {
@@ -3209,7 +3391,11 @@
             leaveFullDay: false,
             leaveStartTime: startTime,
             leaveEndTime: endTime,
-            note,
+            leaveType,
+            leaveOtherNote,
+            leaveProxyId,
+            leaveProxyName,
+            note: leaveNoteText,
             updatedAt: serverTimestamp(),
           };
         }
@@ -3274,6 +3460,7 @@
       const editId = document.getElementById('projectEditId').value;
       const name = document.getElementById('projectNameInput').value.trim();
       const color = document.getElementById('projectColorInput').value || '#4F46E5';
+      const category = document.getElementById('projectCategorySelect').value || '估價';
       const deadline = document.getElementById('projectDeadlineInput').value || '';
       const assignedUserIds = Array.from(document.querySelectorAll('#projectAssigneesList input[type="checkbox"]:checked'))
         .map(cb => cb.value);
@@ -3282,12 +3469,12 @@
       try {
         if (editId) {
           await updateDoc(docRef('projects', editId), {
-            name, color, deadline, assignedUserIds, updatedAt: serverTimestamp()
+            name, category, color, deadline, assignedUserIds, updatedAt: serverTimestamp()
           });
           showToast('專案設定已更新', 'success');
         } else {
           await addDoc(colRef('projects'), {
-            name, color, deadline, assignedUserIds, archived: false, createdAt: serverTimestamp()
+            name, category, color, deadline, assignedUserIds, archived: false, createdAt: serverTimestamp()
           });
           showToast('已建立新專案', 'success');
         }
@@ -3441,7 +3628,7 @@
       showToast('已匯出 EXCEL 報表', 'success');
     }
 
-    // 依人分頁匯出月加班統計 Excel（嚴格保留對照圖片欄位結構：A~C、隱藏 D~I、J 上班、K 下班、L 加班、M~U 各類假別、底部時數/次數）
+    // 依人分頁匯出月加班統計 Excel（A~C、隱藏 D~I、J 上班、K 下班、L 加班、M~U 各類假別、V 其他備註）
     async function exportOvertimeExcel() {
       if (typeof ExcelJS === 'undefined') {
         showToast('ExcelJS 函式庫尚未載入完成，請稍後再試。', 'error');
@@ -3466,7 +3653,7 @@
 
       const colLetters = [
         '', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
-        'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U'
+        'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'
       ];
 
       targetUsers.forEach((u) => {
@@ -3474,28 +3661,26 @@
         const sheetName = makeUniqueSheetName(uName, usedSheetNames);
         const ws = wb.addWorksheet(sheetName);
 
-        // 設定 21 欄寬度（A~C 顯示，D~I 隱藏以維持 J=上班、K=下班、L=加班、M~U=各假別之原欄位座標）
         const widths = [
-          9, 14, 11,           // A, B, C
-          8, 8, 8, 8, 8, 8,    // D~I (hidden)
-          9, 9, 9,             // J(上班), K(下班), L(加班)
-          9, 9, 9, 9, 9, 9, 9, 9, 9 // M(公假1)~U(其他9)
+          9, 14, 11,                    // A, B, C
+          8, 8, 8, 8, 8, 8,             // D~I (hidden)
+          9, 9, 9,                      // J(上班), K(下班), L(加班)
+          9, 9, 9, 9, 9, 9, 9, 9, 9,    // M(公假1)~U(其他9)
+          22                            // V(其他備註)
         ];
         widths.forEach((w, i) => {
           const col = ws.getColumn(i + 1);
           col.width = w;
-          if (i + 1 >= 4 && i + 1 <= 9) {
-            col.hidden = true;
-          }
+          if (i + 1 >= 4 && i + 1 <= 9) col.hidden = true;
         });
 
-        // 第 1 列：標題列
         const headerRow = ws.getRow(1);
         const headers = {
           1: '部門1', 2: '名稱', 3: '日期',
           10: '上班', 11: '下班', 12: '加班',
           13: '公假(1)', 14: '事假(2)', 15: '病假(3)', 16: '特休(4)',
-          17: '出差(5)', 18: '曠職(6)', 19: '產假(7)', 20: '喪假(8)', 21: '其他(9)'
+          17: '出差(5)', 18: '曠職(6)', 19: '產假(7)', 20: '喪假(8)', 21: '其他(9)',
+          22: '其他備註'
         };
         Object.entries(headers).forEach(([colIdx, text]) => {
           const cell = headerRow.getCell(Number(colIdx));
@@ -3506,12 +3691,12 @@
         });
         headerRow.height = 20;
 
-        // 整理該成員本月每日工作時數與休假明細
         const myMonthEntries = state.timeEntries.filter(
           e => e.userId === u.id && e.workDate >= start && e.workDate <= end
         );
         const workMap = new Map();
-        const leaveMap = new Map(); // date -> { colIdx: hours }
+        const leaveMap = new Map();      // date -> { colIdx: hours }
+        const otherNoteMap = new Map();  // date -> string[]（對應 V 欄）
 
         myMonthEntries.forEach(e => {
           if (!isLeaveEntry(e)) {
@@ -3520,15 +3705,19 @@
             const leaveInfo = getLeaveInfo(e);
             const hrs = leaveInfo ? leaveInfo.hours : 0;
             if (hrs > 0) {
-              const cIdx = mapLeaveNoteToColumnIndex(getEntryNote(e));
+              const cIdx = mapLeaveNoteToColumnIndex(leaveInfo.leaveType || getEntryNote(e));
               if (!leaveMap.has(e.workDate)) leaveMap.set(e.workDate, {});
               const obj = leaveMap.get(e.workDate);
               obj[cIdx] = Math.round(((obj[cIdx] || 0) + hrs) * 100) / 100;
+
+              if (cIdx === 21 && leaveInfo.otherNote) {
+                if (!otherNoteMap.has(e.workDate)) otherNoteMap.set(e.workDate, []);
+                otherNoteMap.get(e.workDate).push(leaveInfo.otherNote);
+              }
             }
           }
         });
 
-        // 建立該月日期列：所有週一～週五 + 任何有加班或休假的週六／週日
         const datesToList = [];
         for (let day = 1; day <= lastDay; day++) {
           const dateStr = `${year}-${pad2(month)}-${pad2(day)}`;
@@ -3538,7 +3727,12 @@
           const ot = calcDailyOvertime(dateStr, workH);
           const hasLeave = leaveMap.has(dateStr);
           if (isWeekday || ot.totalOT > 0 || hasLeave) {
-            datesToList.push({ dateStr, otTotal: ot.totalOT, leaves: leaveMap.get(dateStr) || {} });
+            datesToList.push({
+              dateStr,
+              otTotal: ot.totalOT,
+              leaves: leaveMap.get(dateStr) || {},
+              otherNotes: otherNoteMap.get(dateStr) || [],
+            });
           }
         }
 
@@ -3556,7 +3750,6 @@
             row.getCell(2).value = uName;
           }
           row.getCell(3).value = formatMMDDWithWeekday(item.dateStr);
-          // J(10) 上班、K(11) 下班 留空，供未來匯入打卡紀錄連動
 
           if (item.otTotal > 0) {
             const lCell = row.getCell(12);
@@ -3577,44 +3770,46 @@
             }
           });
 
-          for (let c = 1; c <= 21; c++) {
+          if (item.otherNotes.length > 0) {
+            row.getCell(22).value = item.otherNotes.join('；');
+          }
+
+          for (let c = 1; c <= 22; c++) {
             const cell = row.getCell(c);
             cell.font = { name: '新細明體', size: 11 };
-            cell.alignment = { horizontal: 'left', vertical: 'middle' };
+            cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: c === 22 };
             cell.border = thinBorder;
           }
         });
 
         const lastDataRow = datesToList.length + 1;
 
-        // 統計列 1：時數
         const sumRowNum = lastDataRow + 1;
         const sumRow = ws.getRow(sumRowNum);
         sumRow.height = 19;
         sumRow.getCell(3).value = '時數';
-        for (let c = 1; c <= 21; c++) {
+        for (let c = 1; c <= 22; c++) {
           const cell = sumRow.getCell(c);
           cell.font = { name: '新細明體', size: 11 };
           cell.alignment = { horizontal: 'left', vertical: 'middle' };
           cell.border = thinBorder;
-          if (c >= 12) {
+          if (c >= 12 && c <= 21) {
             const colL = colLetters[c];
             cell.value = { formula: `SUM(${colL}2:${colL}${lastDataRow})`, result: colSum[c] };
             cell.numFmt = c === 12 ? '0.##' : '0.00';
           }
         }
 
-        // 統計列 2：次數
         const cntRowNum = lastDataRow + 2;
         const cntRow = ws.getRow(cntRowNum);
         cntRow.height = 19;
         cntRow.getCell(3).value = '次數';
-        for (let c = 1; c <= 21; c++) {
+        for (let c = 1; c <= 22; c++) {
           const cell = cntRow.getCell(c);
           cell.font = { name: '新細明體', size: 11 };
           cell.alignment = { horizontal: 'left', vertical: 'middle' };
           cell.border = thinBorder;
-          if (c >= 12) {
+          if (c >= 12 && c <= 21) {
             const colL = colLetters[c];
             cell.value = { formula: `COUNT(${colL}2:${colL}${lastDataRow})`, result: colCnt[c] };
             cell.numFmt = '000';
@@ -3670,9 +3865,9 @@
 
       navigate(page) {
         state.activePage = page;
-        if (page === 'monthly' && isManager()) {
+        if (page === 'monthly') {
           const today = getTodayStr();
-          state.monthlyReportUserId = state.authUser.uid;
+          state.monthlyReportUserId = isManager() ? state.authUser.uid : LEAVE_SCHEDULE_KEY;
           state.monthlyReportYear = Number(today.slice(0, 4));
           state.monthlyReportScrollMonth = today.slice(0, 7);
         }
@@ -3719,8 +3914,12 @@
         state.monthlyReportUserId = uid || state.authUser.uid;
         renderApp();
       },
+      setOverviewCategory(cat) {
+        if (!PROJECT_CATEGORIES.includes(cat)) return;
+        state.overviewCategory = cat;
+        renderApp();
+      },
       shiftMonthlyReportYear(delta) {
-        if (!isManager()) return;
         state.monthlyReportYear = (state.monthlyReportYear || Number(getTodayStr().slice(0, 4))) + delta;
         renderApp();
       },
@@ -3863,18 +4062,21 @@
       filterOverviewProjects(val) {
         state.overviewProjectSearch = val || '';
         const kw = state.overviewProjectSearch.trim().toLowerCase();
+        const activeCat = state.overviewCategory || '估價';
         const clearBtn = document.getElementById('overviewProjectSearchClear');
         if (clearBtn) clearBtn.classList.toggle('hidden', !state.overviewProjectSearch);
         const rows = document.querySelectorAll('tr[data-project-row="1"]');
         let visibleCount = 0;
         rows.forEach(tr => {
           const pName = tr.getAttribute('data-project-name') || '';
-          const show = !kw || pName.includes(kw);
+          const pCat = tr.getAttribute('data-project-cat') || '估價';
+          const isShared = tr.getAttribute('data-project-shared') === '1';
+          const show = (isShared || pCat === activeCat) && (!kw || pName.includes(kw));
           tr.classList.toggle('hidden', !show);
           if (show) visibleCount++;
         });
         const emptyRow = document.getElementById('overviewNoMatchRow');
-        if (emptyRow) emptyRow.classList.toggle('hidden', !(kw && visibleCount === 0));
+        if (emptyRow) emptyRow.classList.toggle('hidden', visibleCount > 0);
       },
       clearOverviewProjectSearch() {
         const inp = document.getElementById('overviewProjectSearchInput');
@@ -4049,6 +4251,7 @@
         document.getElementById('projectEditId').value = proj ? proj.id : '';
         document.getElementById('projectModalTitle').textContent = proj ? '編輯專案與配案' : '新增專案';
         document.getElementById('projectNameInput').value = proj ? proj.name : '';
+        document.getElementById('projectCategorySelect').value = proj ? getProjectCategory(proj) : '估價';
         document.getElementById('projectDeadlineInput').value = proj ? (proj.deadline || '') : '';
         renderProjectColorPicker(proj ? (proj.color || '#4F46E5') : '#4F46E5');
         updateProjectDeadlinePreview();

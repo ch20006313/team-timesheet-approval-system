@@ -3364,13 +3364,13 @@
             </div>
             <div class="inline-flex items-center gap-1.5 flex-wrap">
               ${PROJECT_CATEGORIES.map(cat => `
-                <button type="button" onclick="window.app.setProjectsCategory('\${cat}')"
-                  class="px-3 py-1.5 rounded-md text-xs font-semibold border transition \${
+                <button type="button" onclick="window.app.setProjectsCategory('${cat}')"
+                  class="px-3 py-1.5 rounded-md text-xs font-semibold border transition ${
                     activeCat === cat
                       ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-xs'
                       : 'bg-white text-gray-700 border-gray-300 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
                   }">
-                  \${cat}
+                  ${cat}
                 </button>
               `).join('')}
             </div>
@@ -3421,7 +3421,7 @@
                         <span>配案成員：</span>
                         ${assignees === null ? '<span class="text-amber-600 font-medium">尚未設定配案（請點編輯勾選成員）</span>'
                           : assignees.length === 0 ? '<span class="text-gray-400">尚未指派任何成員</span>'
-                          : assignees.map(u => `<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-medium">\${escapeHtml(getUserDisplayName(u))}</span>`).join('')}
+                          : assignees.map(u => `<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-medium">${escapeHtml(getUserDisplayName(u))}</span>`).join('')}
                       </div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
@@ -3435,7 +3435,7 @@
                   </div>
                 `;
               }).join('')}
-              <div id="projectsNoMatchCard" class="card py-10 text-center text-xs text-gray-400 \${visibleCount > 0 ? 'hidden' : ''}">
+              <div id="projectsNoMatchCard" class="card py-10 text-center text-xs text-gray-400 ${visibleCount > 0 ? 'hidden' : ''}">
                 此類型或關鍵字下尚無符合的專案
               </div>
             </div>
@@ -4583,7 +4583,7 @@
         if (warnings.length > 0) {
           const { confirmed } = await showConfirmDialog({
             title: '送出日報提醒',
-            message: `\${warnings.join('\n')}\n\n點選「確定」仍將送出日報；點選「取消」可返回修改。`,
+            message: `${warnings.join('\n')}\n\n點選「確定」仍將送出日報；點選「取消」可返回修改。`,
             confirmText: '確定',
             cancelText: '取消',
           });

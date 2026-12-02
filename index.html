@@ -689,6 +689,10 @@
       approvalFilterDate: '',
       approvalDeleteMode: false,
       selectedApprovalDeleteIds: new Set(),
+      overviewViewUserId: '',
+      monthlyReportUserId: '',
+      monthlyReportYear: new Date().getFullYear(),
+      monthlyReportScrollMonth: '',
       reportMode: 'daily',
       reportDate: '',
       reportWeekStart: '',
@@ -840,6 +844,33 @@
     }
     function getEntryNote(e) {
       return String((e && (e.note ?? e.description)) || '').trim();
+    }
+    // 統一取得休假資訊（整天休假內部預設時間 08:30-17:30、8小時，供加班統計與未來打卡整合）
+    function getLeaveInfo(e) {
+      if (!isLeaveEntry(e)) return null;
+      const full = isFullDayLeave(e);
+      const hours = full ? 8 : getEntryHours(e);
+      const startTime = full ? (e.leaveStartTime || '08:30') : (e.leaveStartTime || '');
+      const endTime = full ? (e.leaveEndTime || '17:30') : (e.leaveEndTime || '');
+      return {
+        isFullDay: full,
+        hours,
+        startTime,
+        endTime,
+        timeRange: (startTime && endTime) ? `${startTime}–${endTime}` : '',
+        note: getEntryNote(e),
+      };
+    }
+
+    // 判斷是否為月報表「直接顯示備註內容」的二個指定專案
+    function isNoteOverrideProjectName(name) {
+      const s = String(name || '').replace(/\s+/g, '');
+      return (
+        s === '其他(含評選、商務....)自行備註' ||
+        s === '會議(含公聽會、審查會、公司內部會議...)' ||
+        s.startsWith('其他(含評選、商務') ||
+        s.startsWith('會議(含公聽會、審查會、公司內部會議')
+      );
     }
     function formatHoursShort(h) {
       const rounded = Math.round(Number(h || 0) * 100) / 100;
@@ -1190,6 +1221,10 @@
         state.reportMonth = today.slice(0, 7);
         state.overtimeMonth = today.slice(0, 7);
         state.overtimeFilterUserId = 'all';
+        state.overviewViewUserId = user.uid;
+        state.monthlyReportUserId = user.uid;
+        state.monthlyReportYear = Number(today.slice(0, 4));
+        state.monthlyReportScrollMonth = today.slice(0, 7);
         state.activePage = 'daily';
 
         document.getElementById('authView').classList.add('hidden');
@@ -1297,6 +1332,7 @@
       ];
       if (isManager()) {
         items.push(
+          { id: 'monthly', label: '月報表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
           { id: 'approvals', label: '審核管理', badge: pendingCount, icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z' },
           { id: 'reports', label: '彙總與匯出', icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' }
         );
@@ -1332,12 +1368,21 @@
       switch (state.activePage) {
         case 'daily': container.innerHTML = renderDailyPage(); break;
         case 'overview': container.innerHTML = renderOverviewPage(); break;
+        case 'monthly': container.innerHTML = isManager() ? renderMonthlyReportPage() : renderDailyPage(); break;
         case 'approvals': container.innerHTML = isManager() ? renderApprovalsPage() : renderDailyPage(); break;
         case 'reports': container.innerHTML = isManager() ? renderReportsPage() : renderDailyPage(); break;
         case 'overtime': container.innerHTML = renderOvertimePage(); break;
         case 'projects': container.innerHTML = isManager() ? renderProjectsPage() : renderDailyPage(); break;
         case 'team': container.innerHTML = isManager() ? renderTeamPage() : renderDailyPage(); break;
         default: container.innerHTML = renderDailyPage();
+      }
+      if (state.activePage === 'monthly' && state.monthlyReportScrollMonth) {
+        const targetYm = state.monthlyReportScrollMonth;
+        state.monthlyReportScrollMonth = '';
+        requestAnimationFrame(() => {
+          const el = document.getElementById(`monthly-cal-${targetYm}`);
+          if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        });
       }
     }
 
@@ -1648,20 +1693,30 @@
 
     // ==================== 頁面 2：紀錄總覽（放大專案欄寬並自動換行，縮窄週一～專案合計欄寬） ====================
     function renderOverviewPage() {
-      const uid = state.authUser.uid;
+      const myUid = state.authUser.uid;
+      const targetUid = (isManager() && state.overviewViewUserId && getUserById(state.overviewViewUserId))
+        ? state.overviewViewUserId
+        : myUid;
+      const isReadOnlyView = targetUid !== myUid;
+      const targetUser = getUserById(targetUid);
+      const targetIsManager = targetUser && targetUser.role === 'manager';
+
       const today = getTodayStr();
       const weekStart = state.overviewWeekStart || getWeekStart(today);
       const weekDates = getWeekDates(weekStart);
       const weekEnd = weekDates[6];
 
-      const myWeekEntries = getMyEntries()
-        .filter(e => e.workDate >= weekStart && e.workDate <= weekEnd)
+      const userWeekEntries = state.timeEntries
+        .filter(e => e.userId === targetUid && e.workDate >= weekStart && e.workDate <= weekEnd)
         .sort((a, b) => b.workDate.localeCompare(a.workDate));
 
-      const visibleProjects = getVisibleActiveProjects();
+      const visibleProjects = state.projects
+        .filter(p => !p.archived)
+        .filter(p => targetIsManager || (Array.isArray(p.assignedUserIds) && p.assignedUserIds.includes(targetUid)));
+
       const rowProjectMap = new Map();
       visibleProjects.forEach(p => rowProjectMap.set(p.id, p));
-      myWeekEntries.forEach(e => {
+      userWeekEntries.forEach(e => {
         if (!isLeaveEntry(e) && e.projectId && !rowProjectMap.has(e.projectId)) {
           const p = getProjectById(e.projectId);
           if (p) rowProjectMap.set(p.id, p);
@@ -1671,7 +1726,7 @@
 
       const dailyTotals = {};
       weekDates.forEach(d => {
-        dailyTotals[d] = myWeekEntries
+        dailyTotals[d] = userWeekEntries
           .filter(e => e.workDate === d && !isLeaveEntry(e))
           .reduce((s, e) => s + getEntryHours(e), 0);
       });
@@ -1680,25 +1735,27 @@
       // 休假列
       const leaveCellsHtml = weekDates.map(d => {
         const isToday = d === today;
-        const locked = isDateLocked(uid, d);
-        const dayLeaves = myWeekEntries.filter(e => e.workDate === d && isLeaveEntry(e));
+        const locked = isReadOnlyView || isDateLocked(targetUid, d);
+        const dayLeaves = userWeekEntries.filter(e => e.workDate === d && isLeaveEntry(e));
         const full = dayLeaves.find(isFullDayLeave);
         const partHours = dayLeaves.filter(e => !isFullDayLeave(e)).reduce((s, e) => s + getEntryHours(e), 0);
 
         let cellInner = '';
         if (full) {
-          cellInner = `
-            <button type="button" onclick="window.app.openEditEntry('${full.id}')"
-              class="inline-flex items-center justify-center whitespace-nowrap py-1.5 px-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition">
-              整天休假
-            </button>`;
+          cellInner = isReadOnlyView
+            ? `<span class="inline-flex items-center justify-center whitespace-nowrap py-1.5 px-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold">整天休假</span>`
+            : `<button type="button" onclick="window.app.openEditEntry('${full.id}')"
+                class="inline-flex items-center justify-center whitespace-nowrap py-1.5 px-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold hover:bg-slate-200 transition">
+                整天休假
+              </button>`;
         } else if (partHours > 0) {
           const firstLeave = dayLeaves[0];
-          cellInner = `
-            <button type="button" onclick="window.app.openEditEntry('${firstLeave.id}')"
-              class="inline-flex items-center justify-center min-w-[54px] py-1.5 px-2 rounded-lg bg-[#EEF2FF]/90 border border-[#C7D2FE] text-gray-900 text-xs font-semibold tabular-nums hover:bg-[#E0E7FF] transition">
-              ${formatHoursShort(partHours)}
-            </button>`;
+          cellInner = isReadOnlyView
+            ? `<span class="inline-flex items-center justify-center min-w-[54px] py-1.5 px-2 rounded-lg bg-[#EEF2FF]/90 border border-[#C7D2FE] text-gray-900 text-xs font-semibold tabular-nums">${formatHoursShort(partHours)}</span>`
+            : `<button type="button" onclick="window.app.openEditEntry('${firstLeave.id}')"
+                class="inline-flex items-center justify-center min-w-[54px] py-1.5 px-2 rounded-lg bg-[#EEF2FF]/90 border border-[#C7D2FE] text-gray-900 text-xs font-semibold tabular-nums hover:bg-[#E0E7FF] transition">
+                ${formatHoursShort(partHours)}
+              </button>`;
         } else {
           cellInner = locked
             ? `<span class="text-gray-300 text-xs">—</span>`
@@ -1708,8 +1765,8 @@
         return `<td class="px-1 py-3 text-center whitespace-nowrap ${isToday ? 'bg-[#F5F3FF]/70' : ''}">${cellInner}</td>`;
       }).join('');
 
-      const leaveWeekHours = myWeekEntries.filter(e => isLeaveEntry(e) && !isFullDayLeave(e)).reduce((s, e) => s + getEntryHours(e), 0);
-      const leaveFullDays = myWeekEntries.filter(isFullDayLeave).length;
+      const leaveWeekHours = userWeekEntries.filter(e => isLeaveEntry(e) && !isFullDayLeave(e)).reduce((s, e) => s + getEntryHours(e), 0);
+      const leaveFullDays = userWeekEntries.filter(isFullDayLeave).length;
       const leaveSummaryText = leaveFullDays > 0 && leaveWeekHours > 0
         ? `${leaveFullDays}天+${formatHoursShort(leaveWeekHours)}`
         : leaveFullDays > 0
@@ -1721,36 +1778,45 @@
 
       const projectRowsHtml = rowProjects.map(p => {
         const matched = !overviewKw || (p.name || '').toLowerCase().includes(overviewKw);
-        const projTotal = myWeekEntries
+        const projTotal = userWeekEntries
           .filter(e => !isLeaveEntry(e) && e.projectId === p.id)
           .reduce((s, e) => s + getEntryHours(e), 0);
 
         const cells = weekDates.map(d => {
           const isToday = d === today;
-          const locked = isDateLocked(uid, d);
-          const fullLeaveDay = hasFullDayLeaveOnDate(uid, d);
-          const cellEntries = myWeekEntries.filter(e => !isLeaveEntry(e) && e.projectId === p.id && e.workDate === d);
+          const locked = isReadOnlyView || isDateLocked(targetUid, d);
+          const fullLeaveDay = hasFullDayLeaveOnDate(targetUid, d);
+          const cellEntries = userWeekEntries.filter(e => !isLeaveEntry(e) && e.projectId === p.id && e.workDate === d);
           const sumH = cellEntries.reduce((s, e) => s + getEntryHours(e), 0);
+
+          // 需求 3：本日整天休假時，該日其他專案加上淺灰色底色提醒
+          const cellBgCls = fullLeaveDay
+            ? 'bg-gray-200/75'
+            : (isToday ? 'bg-[#F5F3FF]/70' : '');
 
           let inner = '';
           if (sumH > 0) {
-            const clickAction = (!locked && cellEntries.length === 1)
-              ? `window.app.openEditEntry('${cellEntries[0].id}')`
-              : (!locked && !fullLeaveDay)
-                ? `window.app.openEntryModal({ date: '${d}', projectId: '${p.id}', mode: 'work' })`
-                : `window.app.showLockedNotice('${d}')`;
-            inner = `
-              <button type="button" onclick="${clickAction}"
-                class="inline-flex items-center justify-center min-w-[54px] py-1.5 px-2 rounded-lg bg-[#EEF2FF]/85 border border-[#C7D2FE] text-gray-900 text-xs font-semibold tabular-nums hover:bg-[#E0E7FF] transition">
-                ${formatHoursShort(sumH)}
-              </button>`;
+            if (isReadOnlyView) {
+              inner = `<span class="inline-flex items-center justify-center min-w-[54px] py-1.5 px-2 rounded-lg bg-[#EEF2FF]/85 border border-[#C7D2FE] text-gray-900 text-xs font-semibold tabular-nums">${formatHoursShort(sumH)}</span>`;
+            } else {
+              const clickAction = (!locked && cellEntries.length === 1)
+                ? `window.app.openEditEntry('${cellEntries[0].id}')`
+                : (!locked && !fullLeaveDay)
+                  ? `window.app.openEntryModal({ date: '${d}', projectId: '${p.id}', mode: 'work' })`
+                  : `window.app.showLockedNotice('${d}')`;
+              inner = `
+                <button type="button" onclick="${clickAction}"
+                  class="inline-flex items-center justify-center min-w-[54px] py-1.5 px-2 rounded-lg bg-[#EEF2FF]/85 border border-[#C7D2FE] text-gray-900 text-xs font-semibold tabular-nums hover:bg-[#E0E7FF] transition">
+                  ${formatHoursShort(sumH)}
+                </button>`;
+            }
           } else {
             inner = (locked || fullLeaveDay)
-              ? `<span class="text-gray-300 text-xs" title="${fullLeaveDay ? '本日整天休假不可添加時數' : '本日已鎖定'}">—</span>`
+              ? `<span class="${fullLeaveDay ? 'text-gray-400' : 'text-gray-300'} text-xs" title="${fullLeaveDay ? '本日整天休假，不可添加時數' : (isReadOnlyView ? '唯讀瀏覽模式' : '本日已鎖定')}">—</span>`
               : `<button type="button" onclick="window.app.openEntryModal({ date: '${d}', projectId: '${p.id}', mode: 'work' })"
                   class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-gray-300 hover:text-[#4F46E5] hover:bg-[#EEF2FF] text-base transition" title="新增 ${escapeHtml(p.name)}（${d}）">+</button>`;
           }
-          return `<td class="px-1 py-3 text-center whitespace-nowrap ${isToday ? 'bg-[#F5F3FF]/70' : ''}">${inner}</td>`;
+          return `<td class="px-1 py-3 text-center whitespace-nowrap ${cellBgCls}">${inner}</td>`;
         }).join('');
 
         return `
@@ -1786,19 +1852,37 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="page-title">紀錄總覽</h1>
-              <p class="muted-text mt-1">以週表格檢視各專案每日工時與休假分布，點擊格子即可快速填寫或編輯。</p>
+              <p class="muted-text mt-1">${isReadOnlyView ? `目前正在瀏覽「${escapeHtml(getUserDisplayName(targetUser))}」的週工時與休假分布（唯讀）。` : '以週表格檢視各專案每日工時與休假分布，點擊格子即可快速填寫或編輯。'}</p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
+              ${isManager() ? `
+                <select onchange="window.app.setOverviewViewUser(this.value)"
+                  class="px-3 py-2 rounded-lg border border-indigo-300 bg-white text-xs font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30">
+                  ${state.users.map(u => `
+                    <option value="${u.id}" ${u.id === targetUid ? 'selected' : ''}>檢視：${escapeHtml(getUserDisplayName(u))}${u.id === myUid ? '（本人）' : ''}</option>
+                  `).join('')}
+                </select>
+              ` : ''}
               <button type="button" onclick="window.app.shiftOverviewWeek(-7)" class="px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-medium text-gray-700">← 上一週</button>
               <button type="button" onclick="window.app.resetOverviewWeek()" class="px-3 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-medium text-gray-800">本週</button>
               <button type="button" onclick="window.app.shiftOverviewWeek(7)" class="px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-medium text-gray-700">下一週 →</button>
-              <button type="button" onclick="window.app.openEntryModal({ date: '${today}', mode: 'work' })" class="px-3.5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm">
-                ＋ 新增工時
-              </button>
+              ${!isReadOnlyView ? `
+                <button type="button" onclick="window.app.openEntryModal({ date: '${today}', mode: 'work' })" class="px-3.5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm">
+                  ＋ 新增工時
+                </button>
+              ` : ''}
             </div>
           </div>
 
-          <!-- 週表格：週一~週日 72px（足容「整天休假」）、專案合計 88px（足容「14天+4h」）、專案欄自動吃滿剩餘空間並自動換行 -->
+          ${isReadOnlyView ? `
+            <div class="p-3.5 rounded-[10px] bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-indigo-900">
+              <span><strong>唯讀瀏覽模式：</strong>目前正在檢視 <strong>${escapeHtml(getUserDisplayName(targetUser))}</strong> 的紀錄總覽，僅供主管掌握進度，無法新增、編輯或刪除紀錄。</span>
+              <button type="button" onclick="window.app.setOverviewViewUser('${myUid}')" class="px-3 py-1.5 rounded-md bg-white border border-indigo-300 text-indigo-700 font-semibold hover:bg-indigo-100 shrink-0">
+                切回我的紀錄總覽
+              </button>
+            </div>
+          ` : ''}
+
           <div>
             <div class="flex items-center gap-2 mb-3 text-gray-900 font-bold text-base">
               <svg class="w-5 h-5 text-[#4F46E5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -1808,18 +1892,17 @@
             </div>
 
             <div class="card overflow-x-auto">
-              <table class="w-full min-w-[820px] table-fixed border-collapse">
               <table class="w-full min-w-[960px] table-fixed border-collapse">
                 <colgroup>
-                  <col style="width: auto;" />  <!-- 第 1 欄：專案（自動吃滿剩餘空間） -->
-                  <col style="width: 96px;" />  <!-- 第 2 欄：週一 -->
-                  <col style="width: 96px;" />  <!-- 第 3 欄：週二 -->
-                  <col style="width: 96px;" />  <!-- 第 4 欄：週三 -->
-                  <col style="width: 96px;" />  <!-- 第 5 欄：週四 -->
-                  <col style="width: 96px;" />  <!-- 第 6 欄：週五 -->
-                  <col style="width: 96px;" />  <!-- 第 7 欄：週六 -->
-                  <col style="width: 96px;" />  <!-- 第 8 欄：週日 -->
-                  <col style="width: 106px;" /> <!-- 第 9 欄：專案合計 -->
+                  <col style="width: auto;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 90px;" />
+                  <col style="width: 106px;" />
                 </colgroup>
                 <thead>
                   <tr class="bg-gray-50/80 border-b border-gray-200">
@@ -1882,16 +1965,195 @@
           <!-- 本週工時明細 -->
           <div class="card overflow-hidden">
             <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-              <h2 class="text-base font-bold text-gray-900">本週工時明細（${myWeekEntries.length} 筆）</h2>
+              <h2 class="text-base font-bold text-gray-900">${isReadOnlyView ? `${escapeHtml(getUserDisplayName(targetUser))} 的` : ''}本週工時明細（${userWeekEntries.length} 筆）</h2>
               <span class="text-xs text-gray-400">依日期由近至遠排列</span>
             </div>
-            ${myWeekEntries.length === 0 ? `
+            ${userWeekEntries.length === 0 ? `
               <div class="py-10 text-center text-sm text-gray-400">本週尚無工時或休假明細</div>
             ` : `
               <div class="divide-y divide-gray-100">
-                ${myWeekEntries.map(e => renderEntryRowHtml(e, isDateLocked(uid, e.workDate), true)).join('')}
+                ${userWeekEntries.map(e => renderEntryRowHtml(e, isReadOnlyView || isDateLocked(targetUid, e.workDate), true)).join('')}
               </div>
             `}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== 頁面 2B：月報表（僅主管可見，全年 12 月同頁呈現、週一～週日） ====================
+    function renderMonthlyReportPage() {
+      const today = getTodayStr();
+      const todayYear = Number(today.slice(0, 4));
+      const todayMonth = Number(today.slice(5, 7));
+      const year = state.monthlyReportYear || todayYear;
+      const targetUid = (state.monthlyReportUserId && getUserById(state.monthlyReportUserId))
+        ? state.monthlyReportUserId
+        : state.authUser.uid;
+      const targetUser = getUserById(targetUid);
+      const MONTH_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+
+      // 預先依日期分組該成員整年度紀錄
+      const userYearEntries = state.timeEntries.filter(
+        e => e.userId === targetUid && String(e.workDate || '').startsWith(`${year}-`)
+      );
+      const byDateMap = new Map();
+      userYearEntries.forEach(e => {
+        if (!byDateMap.has(e.workDate)) byDateMap.set(e.workDate, []);
+        byDateMap.get(e.workDate).push(e);
+      });
+
+      const monthsHtml = Array.from({ length: 12 }, (_, mIdx) => {
+        const mNum = mIdx + 1;
+        const ym = `${year}-${pad2(mNum)}`;
+        const lastDay = new Date(year, mNum, 0).getDate();
+        const firstWd = new Date(year, mIdx, 1).getDay(); // 0=日, 1=一...6=六
+        const leadBlanks = firstWd === 0 ? 6 : firstWd - 1;
+        const totalCells = Math.ceil((leadBlanks + lastDay) / 7) * 7;
+
+        const weeks = [];
+        for (let i = 0; i < totalCells; i += 7) {
+          const cells = [];
+          for (let j = 0; j < 7; j++) {
+            const dayNum = (i + j) - leadBlanks + 1;
+            if (dayNum < 1 || dayNum > lastDay) {
+              cells.push('<td class="border border-gray-900 p-1.5 h-[112px] align-top bg-gray-50/40"></td>');
+              continue;
+            }
+            const dateStr = `${year}-${pad2(mNum)}-${pad2(dayNum)}`;
+            const isTodayCell = dateStr === today;
+            const isWeekend = j >= 5;
+            const dayEnts = byDateMap.get(dateStr) || [];
+
+            const workItems = new Map();
+            let hasFullLeave = false;
+            let partialLeaveHours = 0;
+
+            dayEnts.forEach(e => {
+              if (isLeaveEntry(e)) {
+                if (isFullDayLeave(e)) {
+                  hasFullLeave = true;
+                } else {
+                  partialLeaveHours = Math.round((partialLeaveHours + getEntryHours(e)) * 100) / 100;
+                }
+              } else {
+                const proj = getProjectById(e.projectId);
+                const projName = proj ? proj.name : '（已刪除專案）';
+                const note = getEntryNote(e);
+                const displayLabel = (isNoteOverrideProjectName(projName) && note) ? note : projName;
+                const hrs = getEntryHours(e);
+                workItems.set(displayLabel, Math.round(((workItems.get(displayLabel) || 0) + hrs) * 100) / 100);
+              }
+            });
+
+            const lines = [];
+            workItems.forEach((hrs, label) => {
+              lines.push(
+                `<div class="text-[12px] leading-snug text-gray-900 break-words">${escapeHtml(label)}-<span class="font-semibold tabular-nums" style="color:#0070C0;">${formatNumClean(hrs)}H</span></div>`
+              );
+            });
+            if (hasFullLeave) {
+              lines.push(
+                `<div class="text-[13px] leading-snug font-semibold mt-1" style="color:#C55A11;">休假</div>`
+              );
+            }
+            if (partialLeaveHours > 0) {
+              lines.push(
+                `<div class="text-[12px] leading-snug font-semibold tabular-nums" style="color:#C55A11;">休假-${formatNumClean(partialLeaveHours)}H</div>`
+              );
+            }
+
+            cells.push(`
+              <td class="border border-gray-900 p-1.5 h-[112px] align-top ${isTodayCell ? 'bg-indigo-50/60' : (isWeekend ? 'bg-gray-50/50' : 'bg-white')}">
+                <div class="text-xs leading-none mb-1 tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : 'text-gray-800'}">${dayNum}</div>
+                <div class="text-center space-y-1 px-0.5">${lines.join('')}</div>
+              </td>
+            `);
+          }
+          weeks.push(`<tr>${cells.join('')}</tr>`);
+        }
+
+        return `
+          <section id="monthly-cal-${ym}" class="scroll-mt-36 card p-4 sm:p-5 overflow-x-auto">
+            <div class="flex items-stretch gap-3 min-w-[880px]">
+              <!-- 左側直書月份標題 -->
+              <div class="w-9 shrink-0 flex flex-col items-center justify-center text-gray-900 text-base font-semibold tracking-widest select-none"
+                style="writing-mode: vertical-rl; text-orientation: upright;">
+                ${MONTH_ZH[mIdx]}
+              </div>
+              <div class="flex-1">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-sm font-bold text-gray-800 tabular-nums">${year} 年 ${mNum} 月 — ${escapeHtml(getUserDisplayName(targetUser))}</span>
+                  ${year === todayYear && mNum === todayMonth ? '<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-semibold">本月</span>' : ''}
+                </div>
+                <table class="w-full table-fixed border-collapse border-2 border-gray-900">
+                  <thead>
+                    <tr class="bg-white">
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期一</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期二</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期三</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期四</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期五</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-700 text-center bg-gray-50">星期六</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-700 text-center bg-gray-50">星期日</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${weeks.join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-5">
+          <!-- 置頂固定控制列（滑鼠滾輪或 PageUp/PageDown 上下瀏覽各月時保持可見） -->
+          <div class="sticky top-0 z-20 bg-[#FAFAF9]/95 backdrop-blur-sm pt-1 pb-3 border-b border-gray-200 space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h1 class="page-title">月報表</h1>
+                <p class="muted-text mt-0.5">全年 12 個月同頁顯示，可使用滾輪、PageUp／PageDown 或點選月份按鈕快速移動。</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <select onchange="window.app.setMonthlyReportUser(this.value)"
+                  class="px-3 py-2 border border-gray-300 rounded-lg text-sm font-semibold bg-white text-gray-800">
+                  ${state.users.map(u => `
+                    <option value="${u.id}" ${u.id === targetUid ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.id === state.authUser.uid ? '（本人）' : ''}</option>
+                  `).join('')}
+                </select>
+                <div class="inline-flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden">
+                  <button type="button" onclick="window.app.shiftMonthlyReportYear(-1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">◀</button>
+                  <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
+                  <button type="button" onclick="window.app.shiftMonthlyReportYear(1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">▶</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 1~12 月快速定位列 -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs text-gray-500 mr-1">快速跳至月份：</span>
+              ${Array.from({ length: 12 }, (_, idx) => {
+                const m = idx + 1;
+                const isCur = (year === todayYear && m === todayMonth);
+                return `
+                  <button type="button" onclick="window.app.scrollToMonthlyMonth(${m})"
+                    class="px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                      isCur
+                        ? 'bg-[#4F46E5] text-white shadow-xs'
+                        : 'bg-white border border-gray-300 text-gray-700 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
+                    }">
+                    ${m}月
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 12 個月報表本體 -->
+          <div class="space-y-6">
+            ${monthsHtml}
           </div>
         </div>
       `;
@@ -2241,42 +2503,73 @@
     function buildOvertimeByUser(ymStr, targetUsers) {
       const { start, end } = getMonthRange(ymStr);
       const userIdSet = new Set(targetUsers.map(u => u.id));
-      const workEntries = state.timeEntries.filter(
-        e => !isLeaveEntry(e) && e.workDate >= start && e.workDate <= end && userIdSet.has(e.userId)
+      const monthEntries = state.timeEntries.filter(
+        e => e.workDate >= start && e.workDate <= end && userIdSet.has(e.userId)
       );
 
-      // 依 userId -> workDate 累計當日工作時數
+      // 依 userId -> workDate 彙整每日工作時數與休假明細
       const userDailyWorkMap = new Map();
-      workEntries.forEach(e => {
-        if (!userDailyWorkMap.has(e.userId)) userDailyWorkMap.set(e.userId, new Map());
-        const dMap = userDailyWorkMap.get(e.userId);
-        dMap.set(e.workDate, (dMap.get(e.workDate) || 0) + getEntryHours(e));
+      const userDailyLeaveMap = new Map();
+
+      monthEntries.forEach(e => {
+        if (!isLeaveEntry(e)) {
+          if (!userDailyWorkMap.has(e.userId)) userDailyWorkMap.set(e.userId, new Map());
+          const dMap = userDailyWorkMap.get(e.userId);
+          dMap.set(e.workDate, (dMap.get(e.workDate) || 0) + getEntryHours(e));
+        } else {
+          const info = getLeaveInfo(e);
+          if (info) {
+            if (!userDailyLeaveMap.has(e.userId)) userDailyLeaveMap.set(e.userId, new Map());
+            const lMap = userDailyLeaveMap.get(e.userId);
+            if (!lMap.has(e.workDate)) lMap.set(e.workDate, []);
+            lMap.get(e.workDate).push(info);
+          }
+        }
       });
 
       return targetUsers.map(u => {
         const uName = getUserDisplayName(u);
         const dMap = userDailyWorkMap.get(u.id) || new Map();
+        const lMap = userDailyLeaveMap.get(u.id) || new Map();
+
+        const allDates = new Set([...dMap.keys(), ...lMap.keys()]);
         const dailyRows = [];
+        let otDaysCount = 0;
         let within2Sum = 0;
         let over2Sum = 0;
         let totalOTSum = 0;
+        let leaveHoursSum = 0;
+        let leaveDaysCount = 0;
 
-        Array.from(dMap.entries())
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .forEach(([workDate, totalH]) => {
+        Array.from(allDates)
+          .sort((a, b) => a.localeCompare(b))
+          .forEach(workDate => {
+            const totalH = Math.round((dMap.get(workDate) || 0) * 100) / 100;
             const ot = calcDailyOvertime(workDate, totalH);
-            if (ot.totalOT > 0) {
+            const leaves = lMap.get(workDate) || [];
+            const dayLeaveHours = Math.round(leaves.reduce((s, l) => s + l.hours, 0) * 100) / 100;
+
+            if (ot.totalOT > 0 || leaves.length > 0) {
               dailyRows.push({
                 workDate,
                 weekday: getWeekdayLabel(workDate),
-                workHours: Math.round(totalH * 100) / 100,
+                workHours: totalH,
                 within2: ot.within2,
                 over2: ot.over2,
                 totalOT: ot.totalOT,
+                leaveHours: dayLeaveHours,
+                leaves,
               });
-              within2Sum = Math.round((within2Sum + ot.within2) * 100) / 100;
-              over2Sum = Math.round((over2Sum + ot.over2) * 100) / 100;
-              totalOTSum = Math.round((totalOTSum + ot.totalOT) * 100) / 100;
+              if (ot.totalOT > 0) {
+                otDaysCount += 1;
+                within2Sum = Math.round((within2Sum + ot.within2) * 100) / 100;
+                over2Sum = Math.round((over2Sum + ot.over2) * 100) / 100;
+                totalOTSum = Math.round((totalOTSum + ot.totalOT) * 100) / 100;
+              }
+              if (leaves.length > 0) {
+                leaveDaysCount += 1;
+                leaveHoursSum = Math.round((leaveHoursSum + dayLeaveHours) * 100) / 100;
+              }
             }
           });
 
@@ -2285,10 +2578,12 @@
           userId: u.id,
           userName: uName,
           role: u.role,
-          days: dailyRows.length,
+          days: otDaysCount,
           within2: within2Sum,
           over2: over2Sum,
           totalOT: totalOTSum,
+          leaveDays: leaveDaysCount,
+          leaveHours: leaveHoursSum,
           dailyRows,
         };
       });
@@ -2320,8 +2615,8 @@
               <h1 class="page-title">加班統計</h1>
               <p class="muted-text mt-1">
                 ${canSeeAll
-                  ? '主管與會計可依成員檢視全部人員加班統計；平日達 9 小時起算加班（總工時－8），週六、日全天計入加班。'
-                  : '檢視您個人的月加班統計與匯出；平日達 9 小時起算加班（總工時－8），週六、日全天計入加班。'}
+                  ? '主管與會計可依成員檢視全部人員加班與休假統計（整天休假預設 08:30–17:30）；平日達 9 小時起算加班，週六、日全天計入加班。'
+                  : '檢視您個人的月加班與休假統計及匯出（整天休假預設 08:30–17:30）；平日達 9 小時起算加班，週六、日全天計入加班。'}
               </p>
               <div class="mt-3 flex items-center gap-2.5 flex-wrap">
                 <input type="month" value="${ym}" onchange="window.app.setOvertimeMonth(this.value)"
@@ -2338,7 +2633,6 @@
               </div>
             </div>
 
-            <!-- 右側按鈕區：上方為「匯入打卡紀錄」（僅限會計可點選），下方為「匯出月加班統計 Excel」 -->
             <div class="flex flex-col gap-2 shrink-0 sm:min-w-[205px]">
               <button type="button"
                 onclick="window.app.handleImportPunchRecord()"
@@ -2364,7 +2658,6 @@
             </div>
           </div>
 
-          <!-- 依人區分之個人加班卡片清單 -->
           <div class="space-y-5">
             ${perUserData.length === 0 ? `
               <div class="card py-12 text-center text-sm text-gray-400">查無成員資料</div>
@@ -2380,10 +2673,10 @@
                         <span class="text-base font-bold text-gray-900">${escapeHtml(person.userName)}</span>
                         ${getRoleBadgeHtml(person.role)}
                       </div>
-                      <div class="text-xs text-gray-500 mt-0.5">${ym} 個人加班統計</div>
+                      <div class="text-xs text-gray-500 mt-0.5">${ym} 個人加班與休假統計</div>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2 sm:gap-4 flex-wrap text-xs">
+                  <div class="flex items-center gap-2 sm:gap-3 flex-wrap text-xs">
                     <div class="px-3 py-1.5 rounded-lg bg-white border border-gray-200">
                       <span class="text-gray-500">加班天數：</span>
                       <strong class="text-gray-900 tabular-nums">${person.days} 天</strong>
@@ -2400,33 +2693,51 @@
                       <span class="text-[#4F46E5]">月總加班：</span>
                       <strong class="text-[#4F46E5] text-sm tabular-nums">${formatNumClean(person.totalOT)} h</strong>
                     </div>
+                    <div class="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200">
+                      <span style="color:#C55A11;">休假合計：</span>
+                      <strong class="text-sm tabular-nums" style="color:#C55A11;">${formatNumClean(person.leaveHours)} h</strong>
+                    </div>
                   </div>
                 </div>
 
                 ${person.dailyRows.length === 0 ? `
-                  <div class="py-7 text-center text-xs text-gray-400">${escapeHtml(person.userName)} 於 ${ym} 尚無加班紀錄</div>
+                  <div class="py-7 text-center text-xs text-gray-400">${escapeHtml(person.userName)} 於 ${ym} 尚無加班或休假紀錄</div>
                 ` : `
                   <div class="overflow-x-auto">
-                    <table class="w-full min-w-[540px] text-sm">
+                    <table class="w-full min-w-[740px] text-sm">
                       <thead class="bg-white border-b border-gray-100 text-xs text-gray-500">
                         <tr>
-                          <th class="px-5 py-2.5 text-left font-semibold">加班日期</th>
-                          <th class="px-4 py-2.5 text-right font-semibold">當日工作時數</th>
-                          <th class="px-4 py-2.5 text-right font-semibold">加班時數（2小時內）</th>
-                          <th class="px-4 py-2.5 text-right font-semibold">超過 2 小時</th>
-                          <th class="px-5 py-2.5 text-right font-semibold">當日加班合計</th>
+                          <th class="px-5 py-2.5 text-left font-semibold">日期</th>
+                          <th class="px-3 py-2.5 text-right font-semibold">當日工時</th>
+                          <th class="px-3 py-2.5 text-right font-semibold">加班（2小時內）</th>
+                          <th class="px-3 py-2.5 text-right font-semibold">超過 2 小時</th>
+                          <th class="px-3 py-2.5 text-right font-semibold">當日加班合計</th>
+                          <th class="px-3 py-2.5 text-right font-semibold">休假時數</th>
+                          <th class="px-5 py-2.5 text-left font-semibold">休假時間／備註</th>
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-gray-100">
-                        ${person.dailyRows.map(r => `
-                          <tr class="hover:bg-gray-50/60">
-                            <td class="px-5 py-2.5 tabular-nums text-gray-800 font-medium">${r.workDate}（${r.weekday}）</td>
-                            <td class="px-4 py-2.5 text-right tabular-nums text-gray-600">${formatNumClean(r.workHours)} h</td>
-                            <td class="px-4 py-2.5 text-right tabular-nums font-semibold text-amber-700">${formatNumClean(r.within2)} h</td>
-                            <td class="px-4 py-2.5 text-right tabular-nums font-semibold text-red-600">${formatNumClean(r.over2)} h</td>
-                            <td class="px-5 py-2.5 text-right tabular-nums font-bold text-[#4F46E5]">+${formatNumClean(r.totalOT)} h</td>
-                          </tr>
-                        `).join('')}
+                        ${person.dailyRows.map(r => {
+                          const leaveDescHtml = r.leaves.length === 0
+                            ? '<span class="text-gray-300">—</span>'
+                            : r.leaves.map(l => `
+                                <div class="text-xs leading-snug">
+                                  <span class="font-semibold tabular-nums" style="color:#C55A11;">${l.isFullDay ? '整天' : `${formatNumClean(l.hours)}h`}（${escapeHtml(l.timeRange || '08:30–17:30')}）</span>
+                                  ${l.note ? `<span class="text-gray-600 ml-1">${escapeHtml(l.note)}</span>` : ''}
+                                </div>
+                              `).join('');
+                          return `
+                            <tr class="hover:bg-gray-50/60">
+                              <td class="px-5 py-2.5 tabular-nums text-gray-800 font-medium whitespace-nowrap">${r.workDate}（${r.weekday}）</td>
+                              <td class="px-3 py-2.5 text-right tabular-nums text-gray-600 whitespace-nowrap">${r.workHours > 0 ? `${formatNumClean(r.workHours)} h` : '—'}</td>
+                              <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-700 whitespace-nowrap">${r.within2 > 0 ? `${formatNumClean(r.within2)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
+                              <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-red-600 whitespace-nowrap">${r.over2 > 0 ? `${formatNumClean(r.over2)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
+                              <td class="px-3 py-2.5 text-right tabular-nums font-bold text-[#4F46E5] whitespace-nowrap">${r.totalOT > 0 ? `+${formatNumClean(r.totalOT)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
+                              <td class="px-3 py-2.5 text-right tabular-nums font-semibold whitespace-nowrap" style="color:${r.leaveHours > 0 ? '#C55A11' : '#D1D5DB'};">${r.leaveHours > 0 ? `${formatNumClean(r.leaveHours)} h` : '—'}</td>
+                              <td class="px-5 py-2.5">${leaveDescHtml}</td>
+                            </tr>
+                          `;
+                        }).join('')}
                       </tbody>
                     </table>
                   </div>
@@ -2863,8 +3174,8 @@
             hours: 0,
             minutes: 0,
             leaveFullDay: true,
-            leaveStartTime: '',
-            leaveEndTime: '',
+            leaveStartTime: '08:30',
+            leaveEndTime: '17:30',
             note,
             updatedAt: serverTimestamp(),
           };
@@ -3206,7 +3517,8 @@
           if (!isLeaveEntry(e)) {
             workMap.set(e.workDate, (workMap.get(e.workDate) || 0) + getEntryHours(e));
           } else {
-            const hrs = isFullDayLeave(e) ? 8 : getEntryHours(e);
+            const leaveInfo = getLeaveInfo(e);
+            const hrs = leaveInfo ? leaveInfo.hours : 0;
             if (hrs > 0) {
               const cIdx = mapLeaveNoteToColumnIndex(getEntryNote(e));
               if (!leaveMap.has(e.workDate)) leaveMap.set(e.workDate, {});
@@ -3358,6 +3670,12 @@
 
       navigate(page) {
         state.activePage = page;
+        if (page === 'monthly' && isManager()) {
+          const today = getTodayStr();
+          state.monthlyReportUserId = state.authUser.uid;
+          state.monthlyReportYear = Number(today.slice(0, 4));
+          state.monthlyReportScrollMonth = today.slice(0, 7);
+        }
         this.toggleMobileMenu(false);
         renderApp();
       },
@@ -3390,6 +3708,28 @@
       resetOverviewWeek() {
         state.overviewWeekStart = getWeekStart(getTodayStr());
         renderApp();
+      },
+      setOverviewViewUser(uid) {
+        if (!isManager()) return;
+        state.overviewViewUserId = uid || state.authUser.uid;
+        renderApp();
+      },
+      setMonthlyReportUser(uid) {
+        if (!isManager()) return;
+        state.monthlyReportUserId = uid || state.authUser.uid;
+        renderApp();
+      },
+      shiftMonthlyReportYear(delta) {
+        if (!isManager()) return;
+        state.monthlyReportYear = (state.monthlyReportYear || Number(getTodayStr().slice(0, 4))) + delta;
+        renderApp();
+      },
+      scrollToMonthlyMonth(monthNum) {
+        const ym = `${state.monthlyReportYear}-${pad2(monthNum)}`;
+        const el = document.getElementById(`monthly-cal-${ym}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       },
 
       openEntryModal,

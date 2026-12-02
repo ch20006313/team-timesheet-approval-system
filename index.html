@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -518,7 +519,7 @@
           </select>
         </div>
         <div class="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-          刪除專案後將無法復原（若僅需停用建議改用「封存」）。為避免誤刪，請先等待 <strong>10 秒倒數</strong> 結束後再點擊「確認刪除」；倒數期間可隨時按「取消」。
+          刪除專案後將無法復原（若專案已結案建議改用「完成」）。為避免誤刪，請先等待 <strong>10 秒倒數</strong> 結束後再點擊「確認刪除」；倒數期間可隨時按「取消」。
         </div>
         <div class="flex items-center justify-end gap-2.5 pt-2">
           <button type="button" onclick="window.app.closeDeleteProjectModal()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50">取消</button>
@@ -616,7 +617,50 @@
       </div>
     </div>
   </div>
+  <!-- ========== 彈窗 7：日報退回提醒（成員切換頁面時自動提醒） ========== -->
+  <div id="rejectedAlertModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-red-200 w-full max-w-lg">
+      <div class="px-6 py-4 border-b border-red-100 bg-red-50/80 rounded-t-[12px] flex items-center gap-2.5">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-red-100 text-red-700 font-bold">!</span>
+        <div>
+          <h3 class="text-base font-bold text-red-900">日報已退回提醒</h3>
+          <p class="text-xs text-red-700">以下日期的日報已被主管退回，請修正內容後重新送出</p>
+        </div>
+      </div>
+      <div id="rejectedAlertList" class="p-6 max-h-80 overflow-y-auto space-y-2.5"></div>
+      <div class="px-6 py-3.5 border-t border-gray-100 flex justify-end">
+        <button type="button" onclick="window.app.closeRejectedAlertModal()" class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold">
+          我知道了
+        </button>
+      </div>
+    </div>
+  </div>
 
+  <!-- ========== 彈窗 8：系統自訂確認視窗（取代瀏覽器原生 confirm，不顯示網域標題） ========== -->
+  <div id="customConfirmModal" class="hidden fixed inset-0 z-[60] bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 border-b border-gray-100">
+        <h3 id="customConfirmTitle" class="text-base font-bold text-gray-900">確認提醒</h3>
+      </div>
+      <div class="p-6 space-y-4">
+        <div id="customConfirmMessage" class="text-sm text-gray-700 whitespace-pre-line leading-relaxed"></div>
+        <label id="customConfirmCheckboxWrap" class="hidden flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 cursor-pointer">
+          <input type="checkbox" id="customConfirmCheckbox" class="mt-0.5 w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500 shrink-0" />
+          <span id="customConfirmCheckboxLabel" class="text-xs text-red-800 leading-relaxed font-medium"></span>
+        </label>
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" id="customConfirmCancelBtn" onclick="window.app.resolveCustomConfirm(false)"
+            class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
+            取消
+          </button>
+          <button type="button" id="customConfirmOkBtn" onclick="window.app.resolveCustomConfirm(true)"
+            class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
+            確定
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- 早期防卡死錯誤監聽 -->
   <script>
     window.__initDone = false;
@@ -716,6 +760,26 @@
     const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他'];
     const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '曠職', '產假', '喪假', '其他'];
     const LEAVE_SCHEDULE_KEY = '__LEAVE_SCHEDULE__';
+    const DEFAULT_EMP_MAP = {
+      '00014': '廖耀銘',
+      '00016': '陳昶廷',
+      '00018': '吳柏祥',
+      '00021': '陳巧玲',
+      '00023': '洪曉芩',
+      '00024': '廖祉涵',
+      '00027': '蕭美君',
+      '00035': '陳佩君',
+      '00040': '辜琬涵',
+      '00043': '陳紀廷',
+      '00047': '謝昀蓁',
+      '00052': '李欣妮',
+      '00053': '王建銘',
+      '00056': '王堯宇',
+      '00058': '蕭翊涵',
+    };
+    const NAME_TO_EMP_CODE = Object.fromEntries(
+      Object.entries(DEFAULT_EMP_MAP).map(([code, name]) => [name, code])
+    );
 
     // ==================== 全域狀態 ====================
     const state = {
@@ -725,6 +789,7 @@
       projects: [],
       timeEntries: [],
       dailySubmissions: [],
+      punchRecords: [],
       unsubscribers: [],
       activePage: 'daily', // daily | overview | approvals | reports | overtime | projects | team
       selectedDate: '',
@@ -749,8 +814,11 @@
       reportMonth: '',
       reportSubTab: 'project',
       overtimeMonth: '',
-      overtimeFilterUserId: 'all', // 'all' 或特定 userId（僅主管與會計可切）
+      overtimeFilterUserId: 'all', 
+      overtimeOnlyAnomalies: false,
       showArchivedProjects: false,
+      projectsSearch: '',
+      projectsCategory: '估價',
       entryModalMode: 'work',
       deleteTargetUserId: null,
       deleteCountdownTimer: null,
@@ -1006,6 +1074,123 @@
       const over2 = Math.round(Math.max(0, totalOT - 2) * 100) / 100;
       return { totalOT, within2, over2 };
     }
+    function timeStrToMinutes(hhmm) {
+      if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    // 計算打卡工時與加班：扣除中午 12:00-13:30，以半小時無條件捨去；平日滿 9H 起算加班(H-8)、假日全天計入加班
+    function calcPunchMetrics(dateStr, punchIn, punchOut) {
+      const hasIn = Boolean(punchIn && /^\d{2}:\d{2}$/.test(punchIn));
+      const hasOut = Boolean(punchOut && /^\d{2}:\d{2}$/.test(punchOut));
+      if (!hasIn || !hasOut) {
+        return { hasIn, hasOut, canCalc: false, punchWorkHours: null, punchOT: null };
+      }
+      const inMin = timeStrToMinutes(punchIn);
+      const outMin = timeStrToMinutes(punchOut);
+      if (inMin === null || outMin === null || outMin <= inMin) {
+        return { hasIn, hasOut, canCalc: false, punchWorkHours: null, punchOT: null };
+      }
+      const lunchOverlap = Math.max(0, Math.min(outMin, 810) - Math.max(inMin, 720)); // 12:00(720) ~ 13:30(810)
+      const netMinutes = Math.max(0, (outMin - inMin) - lunchOverlap);
+      const punchWorkHours = Math.floor(netMinutes / 30) * 0.5;
+      const ot = calcDailyOvertime(dateStr, punchWorkHours);
+      return { hasIn, hasOut, canCalc: true, punchWorkHours, punchOT: ot.totalOT };
+    }
+
+    function parseExcelTimeCell(cell) {
+      if (!cell || cell.v === null || cell.v === undefined || String(cell.v).trim() === '') return '';
+      const rawText = String(cell.w || cell.v || '').trim();
+      const m = rawText.match(/(\d{1,2})\s*:\s*(\d{2})/);
+      if (m) {
+        const hh = parseInt(m[1], 10);
+        const mm = parseInt(m[2], 10);
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) return `${pad2(hh)}:${pad2(mm)}`;
+      }
+      if (typeof cell.v === 'number' && Number.isFinite(cell.v) && cell.v > 0) {
+        const frac = cell.v % 1;
+        if (frac > 0 || cell.v < 1) {
+          const totalMins = Math.round(frac * 1440);
+          const wrapped = ((totalMins % 1440) + 1440) % 1440;
+          return `${pad2(Math.floor(wrapped / 60))}:${pad2(wrapped % 60)}`;
+        }
+      }
+      return '';
+    }
+
+    function parseExcelDateCell(cell, fallbackYear) {
+      if (!cell || cell.v === null || cell.v === undefined || String(cell.v).trim() === '') return '';
+      if (typeof cell.v === 'number' && cell.v > 20000) {
+        const utcMs = Math.round((cell.v - 25569) * 86400 * 1000);
+        const d = new Date(utcMs);
+        return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+      }
+      const raw = String(cell.w || cell.v || '').trim();
+      if (!raw || raw.includes('時數') || raw.includes('次數') || raw.includes('日期') || raw.includes('合計')) return '';
+      const fullM = raw.match(/(\d{3,4})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{1,2})/);
+      if (fullM) {
+        let y = parseInt(fullM[1], 10);
+        if (y < 1911) y += 1911;
+        const m = parseInt(fullM[2], 10);
+        const d = parseInt(fullM[3], 10);
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31) return `${y}-${pad2(m)}-${pad2(d)}`;
+      }
+      const mdM = raw.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})/);
+      if (mdM) {
+        const m = parseInt(mdM[1], 10);
+        const d = parseInt(mdM[2], 10);
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31) return `${fallbackYear}-${pad2(m)}-${pad2(d)}`;
+      }
+      return '';
+    }
+
+    // 依 B 欄文字或工作表名稱自動對應 15 位預設成員（或系統已註冊成員）
+    function resolveEmployeeFromPunch(sheetName, colBText) {
+      const bStr = String(colBText || '').trim();
+      const sStr = String(sheetName || '').trim();
+
+      for (const txt of [bStr, sStr]) {
+        const codeMatch = txt.match(/(\d{4,6})/);
+        if (codeMatch) {
+          const code5 = codeMatch[1].padStart(5, '0');
+          if (DEFAULT_EMP_MAP[code5]) {
+            return { empCode: code5, empName: DEFAULT_EMP_MAP[code5] };
+          }
+        }
+      }
+      for (const txt of [bStr, sStr]) {
+        for (const [name, code] of Object.entries(NAME_TO_EMP_CODE)) {
+          if (txt.includes(name)) return { empCode: code, empName: name };
+        }
+      }
+      for (const txt of [bStr, sStr]) {
+        const u = state.users.find(x => {
+          const dn = getUserDisplayName(x);
+          return dn && dn !== '未命名成員' && txt.includes(dn);
+        });
+        if (u) {
+          const dn = getUserDisplayName(u);
+          return { empCode: NAME_TO_EMP_CODE[dn] || '', empName: dn };
+        }
+      }
+      return null;
+    }
+
+    function getPunchMapForUserMonth(userObj, ymStr) {
+      const { start, end } = getMonthRange(ymStr);
+      const uName = getUserDisplayName(userObj);
+      const uCode = NAME_TO_EMP_CODE[uName] || '';
+      const map = new Map();
+      state.punchRecords.forEach(p => {
+        if (!p.workDate || p.workDate < start || p.workDate > end) return;
+        const matched = (p.userId && p.userId === userObj.id)
+          || (p.empName && p.empName === uName)
+          || (uCode && p.empCode && p.empCode === uCode);
+        if (matched) map.set(p.workDate, p);
+      });
+      return map;
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -1040,6 +1225,87 @@
       const el = document.getElementById('initOverlay');
       if (el) el.classList.add('hidden');
     }
+    let customConfirmResolver = null;
+    function showConfirmDialog({
+      title = '系統提醒',
+      message = '',
+      confirmText = '確定',
+      cancelText = '取消',
+      danger = false,
+      checkboxLabel = '',
+      checkboxDefault = false,
+    } = {}) {
+      return new Promise((resolve) => {
+        customConfirmResolver = resolve;
+        document.getElementById('customConfirmTitle').textContent = title;
+        document.getElementById('customConfirmMessage').textContent = message;
+
+        const okBtn = document.getElementById('customConfirmOkBtn');
+        const cancelBtn = document.getElementById('customConfirmCancelBtn');
+        okBtn.textContent = confirmText;
+        cancelBtn.textContent = cancelText;
+        okBtn.className = danger
+          ? 'px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold shadow-sm transition'
+          : 'px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition';
+
+        const cbWrap = document.getElementById('customConfirmCheckboxWrap');
+        const cb = document.getElementById('customConfirmCheckbox');
+        const cbLbl = document.getElementById('customConfirmCheckboxLabel');
+        if (checkboxLabel) {
+          cbLbl.textContent = checkboxLabel;
+          cb.checked = Boolean(checkboxDefault);
+          cbWrap.classList.remove('hidden');
+        } else {
+          cb.checked = false;
+          cbWrap.classList.add('hidden');
+        }
+
+        document.getElementById('customConfirmModal').classList.remove('hidden');
+      });
+    }
+
+    function checkAndShowRejectedAlert() {
+      if (!state.authUser) return;
+      const uid = state.authUser.uid;
+      const today = getTodayStr();
+      const storageKey = `rejectedAlertShown_${uid}`;
+      const shownToken = `${uid}_${today}`;
+
+      // 每天僅提醒一次（依帳號與今日日期判斷，跨切換頁面與重新整理皆不重複跳出）
+      if (state.rejectedAlertShownToken === shownToken) return;
+      try {
+        if (localStorage.getItem(storageKey) === today) {
+          state.rejectedAlertShownToken = shownToken;
+          return;
+        }
+      } catch (_) {}
+
+      const myRejected = state.dailySubmissions
+        .filter(s => s.userId === uid && s.status === 'rejected')
+        .sort((a, b) => String(b.workDate || '').localeCompare(String(a.workDate || '')));
+      if (myRejected.length === 0) return;
+
+      // 記錄今日已提醒
+      state.rejectedAlertShownToken = shownToken;
+      try {
+        localStorage.setItem(storageKey, today);
+      } catch (_) {}
+
+      const listEl = document.getElementById('rejectedAlertList');
+      listEl.innerHTML = myRejected.map(s => `
+        <div class="p-3.5 rounded-lg border border-red-200 bg-red-50/40 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-gray-900 tabular-nums">${escapeHtml(s.workDate)}（${getWeekdayLabel(s.workDate)}）</div>
+            <div class="text-xs text-red-700 mt-0.5 break-words">${s.rejectReason ? escapeHtml(s.rejectReason) : '主管未填寫退回原因，請檢視並修正後重新送出。'}</div>
+          </div>
+          <button type="button" onclick="window.app.goToRejectedDate('${escapeHtml(s.workDate)}')"
+            class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shrink-0 transition">
+            前往修改
+          </button>
+        </div>
+      `).join('');
+      document.getElementById('rejectedAlertModal').classList.remove('hidden');
+    }
 
     // ==================== 權限與資料查詢輔助 ====================
     function isManager() {
@@ -1049,6 +1315,9 @@
       return state.profile && state.profile.role === 'accountant';
     }
     function canViewAllOvertime() {
+      return isManager() || isAccountant();
+    }
+    function canImportPunchRecord() {
       return isManager() || isAccountant();
     }
     function getUserById(uid) {
@@ -1089,7 +1358,7 @@
     }
     function getUrgentDeadlineProjects() {
       return getVisibleActiveProjects()
-        .filter(p => p.deadline)
+        .filter(p => !p.archived && p.deadline)
         .map(p => ({ ...p, daysLeft: calcBusinessDaysRemaining(p.deadline) }))
         .filter(p => p.daysLeft !== null && p.daysLeft <= 7)
         .sort((a, b) => a.daysLeft - b.daysLeft);
@@ -1229,7 +1498,14 @@
         console.error('dailySubmissions snapshot error:', err);
       });
 
-      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily);
+      const subPunch = onSnapshot(colRef('punchRecords'), (snap) => {
+        state.punchRecords = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderApp();
+      }, (err) => {
+        console.error('punchRecords snapshot error:', err);
+      });
+
+      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily, subPunch);
     }
 
     function maybeShowDeadlinePopup() {
@@ -1317,7 +1593,7 @@
         state.overtimeMonth = today.slice(0, 7);
         state.overtimeFilterUserId = 'all';
         state.overviewViewUserId = user.uid;
-        state.monthlyReportUserId = (profileData.role === 'manager') ? user.uid : LEAVE_SCHEDULE_KEY;
+        state.monthlyReportUserId = user.uid;
         state.monthlyReportYear = Number(today.slice(0, 4));
         state.monthlyReportScrollMonth = today.slice(0, 7);
         state.activePage = 'daily';
@@ -1424,7 +1700,7 @@
       const items = [
         { id: 'daily', label: '日報填寫', icon: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' },
         { id: 'overview', label: '紀錄總覽', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
-        { id: 'monthly', label: isManager() ? '月報表' : '休假表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+        { id: 'monthly', label: '月報表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
       ];
       if (isManager()) {
         items.push(
@@ -2106,11 +2382,11 @@
       const todayMonth = Number(today.slice(5, 7));
       const year = state.monthlyReportYear || todayYear;
       const mgr = isManager();
-      const isLeaveScheduleMode = !mgr || state.monthlyReportUserId === LEAVE_SCHEDULE_KEY;
-      const targetUid = (!isLeaveScheduleMode && state.monthlyReportUserId && getUserById(state.monthlyReportUserId))
+      const isLeaveScheduleMode = state.monthlyReportUserId === LEAVE_SCHEDULE_KEY;
+      const targetUid = (!isLeaveScheduleMode && mgr && state.monthlyReportUserId && getUserById(state.monthlyReportUserId))
         ? state.monthlyReportUserId
         : state.authUser.uid;
-      const targetUser = getUserById(targetUid);
+      const targetUser = getUserById(targetUid) || state.profile;
       const MONTH_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 
       // 依模式預先分組該年度紀錄
@@ -2249,21 +2525,20 @@
           <div class="sticky top-0 z-20 bg-[#FAFAF9]/95 backdrop-blur-sm pt-1 pb-3 border-b border-gray-200 space-y-3">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h1 class="page-title">${mgr ? '月報表' : '休假表'}</h1>
+                <h1 class="page-title">月報表</h1>
                 <p class="muted-text mt-0.5">${isLeaveScheduleMode ? '檢視全體成員休假行事曆（全年 12 個月同頁顯示，支援滾輪與 PageUp／PageDown）。' : '全年 12 個月同頁顯示，可使用滾輪、PageUp／PageDown 或點選月份按鈕快速移動。'}</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
-                ${mgr ? `
-                  <select onchange="window.app.setMonthlyReportUser(this.value)"
-                    class="px-3 py-2 border border-gray-300 rounded-lg text-sm font-semibold bg-white text-gray-800">
-                    <option value="${LEAVE_SCHEDULE_KEY}" ${isLeaveScheduleMode ? 'selected' : ''}>休假表（全體成員）</option>
-                    ${state.users.map(u => `
-                      <option value="${u.id}" ${(!isLeaveScheduleMode && u.id === targetUid) ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.id === state.authUser.uid ? '（本人）' : ''}</option>
-                    `).join('')}
-                  </select>
-                ` : `
-                  <span class="px-3 py-2 rounded-lg bg-orange-50 border border-orange-200 text-xs font-semibold" style="color:#C55A11;">全體成員休假表</span>
-                `}
+                <select onchange="window.app.setMonthlyReportUser(this.value)"
+                  class="px-3 py-2 border border-gray-300 rounded-lg text-sm font-semibold bg-white text-gray-800">
+                  <option value="${LEAVE_SCHEDULE_KEY}" ${isLeaveScheduleMode ? 'selected' : ''}>休假表（全體成員）</option>
+                  ${mgr
+                    ? state.users.map(u => `
+                        <option value="${u.id}" ${(!isLeaveScheduleMode && u.id === targetUid) ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.id === state.authUser.uid ? '（本人）' : ''}</option>
+                      `).join('')
+                    : `<option value="${state.authUser.uid}" ${!isLeaveScheduleMode ? 'selected' : ''}>${escapeHtml(getUserDisplayName(state.profile))}（本人）</option>`
+                  }
+                </select>
                 <div class="inline-flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden">
                   <button type="button" onclick="window.app.shiftMonthlyReportYear(-1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">◀</button>
                   <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
@@ -2343,7 +2618,7 @@
                 ${!state.approvalDeleteMode ? `
                   <button type="button" onclick="window.app.toggleApprovalDeleteMode(true)"
                     class="px-3.5 py-2 rounded-lg border border-red-300 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold transition">
-                    刪除審核紀錄
+                    刪除並退回
                   </button>
                 ` : `
                   <button type="button" onclick="window.app.selectAllFilteredApprovalHistory(true)"
@@ -2357,7 +2632,7 @@
                   <button type="button" onclick="window.app.confirmDeleteSelectedApprovalHistory()"
                     ${selectedCount === 0 ? 'disabled' : ''}
                     class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition">
-                    確認刪除 (${selectedCount})
+                    確認刪除並退回 (${selectedCount})
                   </button>
                   <button type="button" onclick="window.app.toggleApprovalDeleteMode(false)"
                     class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-medium">
@@ -2399,7 +2674,7 @@
               </div>
               ${state.approvalDeleteMode ? `
                 <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                  <strong>清理模式：</strong>請勾選下方欲移除的審核紀錄。此刪除僅清理「審核紀錄」頁面顯示，<strong>不會影響</strong>任何工時明細、加班統計或原日報鎖定狀態。
+                  <strong>刪除並退回模式：</strong>請勾選下方欲刪除並退回的審核紀錄。執行後將從審核紀錄移除並退回給該成員，同時連動處理相對應之工時明細、加班統計、月報表與休假資料（成員切換頁面時將收到退回提醒）。
                 </div>
               ` : ''}
             </div>
@@ -2638,7 +2913,44 @@
       `;
     }
 
-    // ==================== 頁面 5：加班統計（成員看自己；主管/會計依人區分看全部；匯入打卡紀錄限會計） ====================
+    // ==================== 頁面 5：加班統計（成員看自己；主管/會計依人區分看全部；匯入打卡紀錄） ====================
+    function getAllOvertimeUsersForMonth(ymStr) {
+      const { start, end } = getMonthRange(ymStr);
+      const list = [...state.users];
+      const existingNames = new Set(list.map(u => getUserDisplayName(u)));
+
+      // 若已匯入之打卡表內含尚未註冊系統帳號的預設成員，亦一併納入供主管與會計檢視／匯出
+      const extraByName = new Map();
+      state.punchRecords.forEach(p => {
+        if (!p.workDate || p.workDate < start || p.workDate > end) return;
+        const nm = String(p.empName || '').trim();
+        if (nm && !existingNames.has(nm) && !extraByName.has(nm)) {
+          extraByName.set(nm, {
+            id: p.userId || `emp_${p.empCode || nm}`,
+            name: nm,
+            role: 'member',
+            isUnregistered: true,
+          });
+        }
+      });
+
+      return [...list, ...Array.from(extraByName.values())];
+    }
+
+    function getTargetUsersForOvertime() {
+      const ym = state.overtimeMonth || getTodayStr().slice(0, 7);
+      if (!canViewAllOvertime()) {
+        const me = getUserById(state.authUser.uid) || state.profile;
+        return me ? [me] : [];
+      }
+      const allUsers = getAllOvertimeUsersForMonth(ym);
+      if (state.overtimeFilterUserId && state.overtimeFilterUserId !== 'all') {
+        const picked = allUsers.find(u => u.id === state.overtimeFilterUserId);
+        return picked ? [picked] : allUsers;
+      }
+      return allUsers;
+    }
+
     function buildOvertimeByUser(ymStr, targetUsers) {
       const { start, end } = getMonthRange(ymStr);
       const userIdSet = new Set(targetUsers.map(u => u.id));
@@ -2646,7 +2958,6 @@
         e => e.workDate >= start && e.workDate <= end && userIdSet.has(e.userId)
       );
 
-      // 依 userId -> workDate 彙整每日工作時數與休假明細
       const userDailyWorkMap = new Map();
       const userDailyLeaveMap = new Map();
 
@@ -2670,8 +2981,10 @@
         const uName = getUserDisplayName(u);
         const dMap = userDailyWorkMap.get(u.id) || new Map();
         const lMap = userDailyLeaveMap.get(u.id) || new Map();
+        const pMap = getPunchMapForUserMonth(u, ymStr);
+        const hasMonthPunch = pMap.size > 0;
 
-        const allDates = new Set([...dMap.keys(), ...lMap.keys()]);
+        const allDates = new Set([...dMap.keys(), ...lMap.keys(), ...pMap.keys()]);
         const dailyRows = [];
         let otDaysCount = 0;
         let within2Sum = 0;
@@ -2679,6 +2992,7 @@
         let totalOTSum = 0;
         let leaveHoursSum = 0;
         let leaveDaysCount = 0;
+        let anomalyCount = 0;
 
         Array.from(allDates)
           .sort((a, b) => a.localeCompare(b))
@@ -2687,8 +3001,37 @@
             const ot = calcDailyOvertime(workDate, totalH);
             const leaves = lMap.get(workDate) || [];
             const dayLeaveHours = Math.round(leaves.reduce((s, l) => s + l.hours, 0) * 100) / 100;
+            const hasFullLeave = leaves.some(l => l.isFullDay);
 
-            if (ot.totalOT > 0 || leaves.length > 0) {
+            const punchRec = pMap.get(workDate) || null;
+            const punchIn = punchRec ? (punchRec.punchIn || '') : '';
+            const punchOut = punchRec ? (punchRec.punchOut || '') : '';
+            const punchMetrics = calcPunchMetrics(workDate, punchIn, punchOut);
+
+            let isMissingIn = false;
+            let isMissingOut = false;
+            let isUncomputable = false;
+            let isOtMismatch = false;
+
+            const shouldEvaluatePunch = Boolean(punchRec) || (hasMonthPunch && !hasFullLeave);
+            if (shouldEvaluatePunch) {
+              if (hasFullLeave && !punchIn && !punchOut) {
+                // 整天休假且未打卡屬正常情形，不標橘色
+              } else {
+                isMissingIn = !punchMetrics.hasIn;
+                isMissingOut = !punchMetrics.hasOut;
+                isUncomputable = !punchMetrics.canCalc;
+                if (punchMetrics.canCalc) {
+                  isOtMismatch = Math.abs(punchMetrics.punchOT - ot.totalOT) > 1e-6;
+                }
+              }
+            }
+
+            const hasAnomaly = isMissingIn || isMissingOut || isUncomputable || isOtMismatch;
+            if (hasAnomaly) anomalyCount += 1;
+
+            const shouldShow = Boolean(punchRec) || ot.totalOT > 0 || leaves.length > 0 || hasAnomaly;
+            if (shouldShow) {
               dailyRows.push({
                 workDate,
                 weekday: getWeekdayLabel(workDate),
@@ -2698,6 +3041,16 @@
                 totalOT: ot.totalOT,
                 leaveHours: dayLeaveHours,
                 leaves,
+                hasFullLeave,
+                hasPunchRow: shouldEvaluatePunch,
+                punchIn,
+                punchOut,
+                punchMetrics,
+                isMissingIn,
+                isMissingOut,
+                isUncomputable,
+                isOtMismatch,
+                hasAnomaly,
               });
               if (ot.totalOT > 0) {
                 otDaysCount += 1;
@@ -2716,36 +3069,31 @@
           user: u,
           userId: u.id,
           userName: uName,
+          empCode: NAME_TO_EMP_CODE[uName] || '',
           role: u.role,
+          isUnregistered: Boolean(u.isUnregistered),
           days: otDaysCount,
           within2: within2Sum,
           over2: over2Sum,
           totalOT: totalOTSum,
           leaveDays: leaveDaysCount,
           leaveHours: leaveHoursSum,
+          punchDaysCount: pMap.size,
+          anomalyCount,
           dailyRows,
         };
       });
     }
 
-    function getTargetUsersForOvertime() {
-      if (!canViewAllOvertime()) {
-        const me = getUserById(state.authUser.uid) || state.profile;
-        return me ? [me] : [];
-      }
-      if (state.overtimeFilterUserId && state.overtimeFilterUserId !== 'all') {
-        const picked = getUserById(state.overtimeFilterUserId);
-        return picked ? [picked] : state.users;
-      }
-      return state.users;
-    }
-
     function renderOvertimePage() {
       const ym = state.overtimeMonth || getTodayStr().slice(0, 7);
+      const { start, end } = getMonthRange(ym);
       const canSeeAll = canViewAllOvertime();
-      const canImport = isAccountant();
+      const canImport = canImportPunchRecord();
+      const allSelectableUsers = canSeeAll ? getAllOvertimeUsersForMonth(ym) : [];
       const targetUsers = getTargetUsersForOvertime();
       const perUserData = buildOvertimeByUser(ym, targetUsers);
+      const monthPunchCount = state.punchRecords.filter(p => p.workDate >= start && p.workDate <= end).length;
 
       return `
         <div class="space-y-6">
@@ -2754,28 +3102,41 @@
               <h1 class="page-title">加班統計</h1>
               <p class="muted-text mt-1">
                 ${canSeeAll
-                  ? '主管與會計可依成員檢視全部人員加班與休假統計（整天休假預設 08:30–17:30）；平日達 9 小時起算加班，週六、日全天計入加班。'
-                  : '檢視您個人的月加班與休假統計及匯出（整天休假預設 08:30–17:30）；平日達 9 小時起算加班，週六、日全天計入加班。'}
+                  ? '主管與會計可依成員檢視全部人員加班、休假與打卡比對（扣除午休 12:00–13:30、以 0.5h 無條件捨去，平日滿 9h 起算加班）。'
+                  : '檢視您個人的月加班、休假與打卡比對（扣除午休 12:00–13:30、以 0.5h 無條件捨去，平日滿 9h 起算加班）。'}
               </p>
               <div class="mt-3 flex items-center gap-2.5 flex-wrap">
                 <input type="month" value="${ym}" onchange="window.app.setOvertimeMonth(this.value)"
                   class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" />
                 ${canSeeAll ? `
                   <select onchange="window.app.setOvertimeFilterUser(this.value)"
-                    class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white min-w-[160px]">
+                    class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white min-w-[170px]">
                     <option value="all" ${state.overtimeFilterUserId === 'all' ? 'selected' : ''}>全部成員（依人區分）</option>
-                    ${state.users.map(u => `
-                      <option value="${u.id}" ${state.overtimeFilterUserId === u.id ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}（${getRoleLabel(u.role)}）</option>
+                    ${allSelectableUsers.map(u => `
+                      <option value="${u.id}" ${state.overtimeFilterUserId === u.id ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.isUnregistered ? '（尚未註冊）' : `（${getRoleLabel(u.role)}）`}</option>
                     `).join('')}
                   </select>
+                ` : ''}
+                <label class="inline-flex items-center gap-1.5 text-xs text-gray-700 bg-white border border-gray-300 rounded-lg px-3 py-2 cursor-pointer select-none">
+                  <input type="checkbox" ${state.overtimeOnlyAnomalies ? 'checked' : ''} onchange="window.app.toggleOvertimeOnlyAnomalies(this.checked)"
+                    class="rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
+                  <span>僅顯示加班／休假／異常</span>
+                </label>
+                ${canImport && monthPunchCount > 0 ? `
+                  <button type="button" onclick="window.app.clearMonthPunchRecords()"
+                    class="px-3 py-2 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-medium transition">
+                    清除 ${ym} 打卡 (${monthPunchCount}筆)
+                  </button>
                 ` : ''}
               </div>
             </div>
 
-            <div class="flex flex-col gap-2 shrink-0 sm:min-w-[205px]">
+            <!-- 右側按鈕區：上方為「匯入打卡紀錄」（主管與會計可點選），下方為「匯出月加班統計 Excel」 -->
+            <div class="flex flex-col gap-2 shrink-0 sm:min-w-[215px]">
+              <input type="file" id="punchFileInput" accept=".xlsx,.xls" class="hidden" onchange="window.app.onPunchFileSelected(event)" />
               <button type="button"
                 onclick="window.app.handleImportPunchRecord()"
-                ${canImport ? '' : 'disabled title="僅限會計人員可點選"'}
+                ${canImport ? '' : 'disabled title="僅限主管與會計人員可點選"'}
                 class="w-full px-4 py-2 rounded-lg border text-sm font-semibold transition flex items-center justify-center gap-2 ${
                   canImport
                     ? 'border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm cursor-pointer'
@@ -2785,7 +3146,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
                 <span>匯入打卡紀錄</span>
-                ${canImport ? '' : '<span class="text-[11px] font-normal">(限會計)</span>'}
+                ${canImport ? '' : '<span class="text-[11px] font-normal">(限主管/會計)</span>'}
               </button>
               <button type="button" onclick="window.app.exportOvertimeExcel()"
                 class="w-full px-4 py-2.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2">
@@ -2797,93 +3158,157 @@
             </div>
           </div>
 
+          ${monthPunchCount > 0 ? `
+            <div class="p-3 rounded-[10px] bg-orange-50 border border-orange-200 text-xs text-orange-900 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span class="inline-flex items-center gap-1.5 font-semibold">
+                <span class="inline-block w-3.5 h-3.5 rounded bg-orange-200 border border-orange-300"></span>
+                淺橘色底色標示規則：
+              </span>
+              <span>① 上班／下班空白導致無法計算之欄位 ② 打卡計算加班與工時明細加班不相符之欄位</span>
+            </div>
+          ` : ''}
+
           <div class="space-y-5">
             ${perUserData.length === 0 ? `
               <div class="card py-12 text-center text-sm text-gray-400">查無成員資料</div>
-            ` : perUserData.map(person => `
-              <div class="card overflow-hidden">
-                <div class="px-5 py-4 bg-gray-50/80 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center shrink-0">
-                      ${escapeHtml(person.userName.slice(0, 1))}
-                    </span>
-                    <div>
-                      <div class="flex items-center gap-2">
-                        <span class="text-base font-bold text-gray-900">${escapeHtml(person.userName)}</span>
-                        ${getRoleBadgeHtml(person.role)}
-                      </div>
-                      <div class="text-xs text-gray-500 mt-0.5">${ym} 個人加班與休假統計</div>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2 sm:gap-3 flex-wrap text-xs">
-                    <div class="px-3 py-1.5 rounded-lg bg-white border border-gray-200">
-                      <span class="text-gray-500">加班天數：</span>
-                      <strong class="text-gray-900 tabular-nums">${person.days} 天</strong>
-                    </div>
-                    <div class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200">
-                      <span class="text-amber-800">2小時內：</span>
-                      <strong class="text-amber-900 tabular-nums">${formatNumClean(person.within2)} h</strong>
-                    </div>
-                    <div class="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200">
-                      <span class="text-red-700">超過2小時：</span>
-                      <strong class="text-red-800 tabular-nums">${formatNumClean(person.over2)} h</strong>
-                    </div>
-                    <div class="px-3 py-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE]">
-                      <span class="text-[#4F46E5]">月總加班：</span>
-                      <strong class="text-[#4F46E5] text-sm tabular-nums">${formatNumClean(person.totalOT)} h</strong>
-                    </div>
-                    <div class="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200">
-                      <span style="color:#C55A11;">休假合計：</span>
-                      <strong class="text-sm tabular-nums" style="color:#C55A11;">${formatNumClean(person.leaveHours)} h</strong>
-                    </div>
-                  </div>
-                </div>
+            ` : perUserData.map(person => {
+              const displayRows = state.overtimeOnlyAnomalies
+                ? person.dailyRows.filter(r => r.totalOT > 0 || r.leaves.length > 0 || r.hasAnomaly || (r.punchMetrics.canCalc && r.punchMetrics.punchOT > 0))
+                : person.dailyRows;
 
-                ${person.dailyRows.length === 0 ? `
-                  <div class="py-7 text-center text-xs text-gray-400">${escapeHtml(person.userName)} 於 ${ym} 尚無加班或休假紀錄</div>
-                ` : `
-                  <div class="overflow-x-auto">
-                    <table class="w-full min-w-[740px] text-sm">
-                      <thead class="bg-white border-b border-gray-100 text-xs text-gray-500">
-                        <tr>
-                          <th class="px-5 py-2.5 text-left font-semibold">日期</th>
-                          <th class="px-3 py-2.5 text-right font-semibold">當日工時</th>
-                          <th class="px-3 py-2.5 text-right font-semibold">加班（2小時內）</th>
-                          <th class="px-3 py-2.5 text-right font-semibold">超過 2 小時</th>
-                          <th class="px-3 py-2.5 text-right font-semibold">當日加班合計</th>
-                          <th class="px-3 py-2.5 text-right font-semibold">休假時數</th>
-                          <th class="px-5 py-2.5 text-left font-semibold">休假時間／備註</th>
-                        </tr>
-                      </thead>
-                      <tbody class="divide-y divide-gray-100">
-                        ${person.dailyRows.map(r => {
-                          const leaveDescHtml = r.leaves.length === 0
-                            ? '<span class="text-gray-300">—</span>'
-                            : r.leaves.map(l => `
-                                <div class="text-xs leading-snug">
-                                  <span class="font-semibold tabular-nums" style="color:#C55A11;">${l.isFullDay ? '整天' : `${formatNumClean(l.hours)}h`}（${escapeHtml(l.timeRange || '08:30–17:30')}）</span>
-                                  ${l.note ? `<span class="text-gray-600 ml-1">${escapeHtml(l.note)}</span>` : ''}
-                                  ${l.proxyName ? `<span class="text-amber-700 ml-1.5">（代：${escapeHtml(l.proxyName)}）</span>` : ''}
-                                </div>
-                              `).join('');
-                          return `
-                            <tr class="hover:bg-gray-50/60">
-                              <td class="px-5 py-2.5 tabular-nums text-gray-800 font-medium whitespace-nowrap">${r.workDate}（${r.weekday}）</td>
-                              <td class="px-3 py-2.5 text-right tabular-nums text-gray-600 whitespace-nowrap">${r.workHours > 0 ? `${formatNumClean(r.workHours)} h` : '—'}</td>
-                              <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-700 whitespace-nowrap">${r.within2 > 0 ? `${formatNumClean(r.within2)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
-                              <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-red-600 whitespace-nowrap">${r.over2 > 0 ? `${formatNumClean(r.over2)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
-                              <td class="px-3 py-2.5 text-right tabular-nums font-bold text-[#4F46E5] whitespace-nowrap">${r.totalOT > 0 ? `+${formatNumClean(r.totalOT)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
-                              <td class="px-3 py-2.5 text-right tabular-nums font-semibold whitespace-nowrap" style="color:${r.leaveHours > 0 ? '#C55A11' : '#D1D5DB'};">${r.leaveHours > 0 ? `${formatNumClean(r.leaveHours)} h` : '—'}</td>
-                              <td class="px-5 py-2.5">${leaveDescHtml}</td>
-                            </tr>
-                          `;
-                        }).join('')}
-                      </tbody>
-                    </table>
+              return `
+                <div class="card overflow-hidden">
+                  <div class="px-5 py-4 bg-gray-50/80 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-8 h-8 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center shrink-0">
+                        ${escapeHtml(person.userName.slice(0, 1))}
+                      </span>
+                      <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="text-base font-bold text-gray-900">${escapeHtml(person.userName)}</span>
+                          ${person.empCode ? `<span class="text-xs text-gray-400 tabular-nums">${escapeHtml(person.empCode)}</span>` : ''}
+                          ${person.isUnregistered
+                            ? '<span class="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">尚未註冊帳號</span>'
+                            : getRoleBadgeHtml(person.role)}
+                        </div>
+                        <div class="text-xs text-gray-500 mt-0.5">
+                          ${ym} 個人加班與打卡比對${person.punchDaysCount > 0 ? ` · 已匯入 ${person.punchDaysCount} 天打卡` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap text-xs">
+                      ${person.anomalyCount > 0 ? `
+                        <div class="px-3 py-1.5 rounded-lg bg-orange-100 border border-orange-300 text-orange-900">
+                          <span>異常／不符：</span>
+                          <strong class="tabular-nums">${person.anomalyCount} 筆</strong>
+                        </div>
+                      ` : ''}
+                      <div class="px-3 py-1.5 rounded-lg bg-white border border-gray-200">
+                        <span class="text-gray-500">加班天數：</span>
+                        <strong class="text-gray-900 tabular-nums">${person.days} 天</strong>
+                      </div>
+                      <div class="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200">
+                        <span class="text-amber-800">2小時內：</span>
+                        <strong class="text-amber-900 tabular-nums">${formatNumClean(person.within2)} h</strong>
+                      </div>
+                      <div class="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200">
+                        <span class="text-red-700">超過2小時：</span>
+                        <strong class="text-red-800 tabular-nums">${formatNumClean(person.over2)} h</strong>
+                      </div>
+                      <div class="px-3 py-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE]">
+                        <span class="text-[#4F46E5]">明細加班：</span>
+                        <strong class="text-[#4F46E5] text-sm tabular-nums">${formatNumClean(person.totalOT)} h</strong>
+                      </div>
+                      <div class="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200">
+                        <span style="color:#C55A11;">休假合計：</span>
+                        <strong class="text-sm tabular-nums" style="color:#C55A11;">${formatNumClean(person.leaveHours)} h</strong>
+                      </div>
+                    </div>
                   </div>
-                `}
-              </div>
-            `).join('')}
+
+                  ${displayRows.length === 0 ? `
+                    <div class="py-7 text-center text-xs text-gray-400">${escapeHtml(person.userName)} 於 ${ym} 尚無符合條件的加班、休假或打卡紀錄</div>
+                  ` : `
+                    <div class="overflow-x-auto">
+                      <table class="w-full min-w-[960px] text-sm">
+                        <thead class="bg-white border-b border-gray-100 text-xs text-gray-500">
+                          <tr>
+                            <th class="px-4 py-2.5 text-left font-semibold">日期</th>
+                            <th class="px-2.5 py-2.5 text-center font-semibold">上班(J)</th>
+                            <th class="px-2.5 py-2.5 text-center font-semibold">下班(K)</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">打卡工時</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">打卡加班</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">明細工時</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">2小時內</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">超過2小時</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">明細加班合計</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">休假時數</th>
+                            <th class="px-4 py-2.5 text-left font-semibold">休假時間／備註</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                          ${displayRows.map(r => {
+                            const leaveDescHtml = r.leaves.length === 0
+                              ? '<span class="text-gray-300">—</span>'
+                              : r.leaves.map(l => `
+                                  <div class="text-xs leading-snug">
+                                    <span class="font-semibold tabular-nums" style="color:#C55A11;">${l.isFullDay ? '整天' : `${formatNumClean(l.hours)}h`}（${escapeHtml(l.timeRange || '08:30-17:30')}）</span>
+                                    ${l.note ? `<span class="text-gray-600 ml-1">${escapeHtml(l.note)}</span>` : ''}
+                                    ${l.proxyName ? `<span class="text-amber-700 ml-1.5">（代：${escapeHtml(l.proxyName)}）</span>` : ''}
+                                  </div>
+                                `).join('');
+
+                            const orangeCls = 'bg-orange-100 text-orange-900 font-semibold';
+                            const inCellCls = r.isMissingIn ? orangeCls : 'text-gray-700';
+                            const outCellCls = r.isMissingOut ? orangeCls : 'text-gray-700';
+                            const pWorkCls = r.isUncomputable ? orangeCls : 'text-gray-700';
+                            const pOtCls = (r.isUncomputable || r.isOtMismatch) ? orangeCls : 'text-emerald-700 font-semibold';
+                            const tsOtCls = r.isOtMismatch ? orangeCls : 'font-bold text-[#4F46E5]';
+
+                            const mismatchTip = r.isOtMismatch
+                              ? `打卡加班(${formatNumClean(r.punchMetrics.punchOT)}h)與工時明細加班(${formatNumClean(r.totalOT)}h)不相符`
+                              : (r.isUncomputable ? '上班或下班時間空白／異常，無法計算' : '');
+
+                            const inText = r.punchIn || (r.isMissingIn ? '空白' : '—');
+                            const outText = r.punchOut || (r.isMissingOut ? '空白' : '—');
+                            const pWorkText = !r.hasPunchRow
+                              ? '<span class="text-gray-300">—</span>'
+                              : (r.hasFullLeave && !r.punchIn && !r.punchOut)
+                                ? '<span class="text-gray-400 text-xs">休假</span>'
+                                : r.punchMetrics.canCalc
+                                  ? `${formatNumClean(r.punchMetrics.punchWorkHours)} h`
+                                  : '無法計算';
+                            const pOtText = !r.hasPunchRow
+                              ? '<span class="text-gray-300">—</span>'
+                              : (r.hasFullLeave && !r.punchIn && !r.punchOut)
+                                ? '<span class="text-gray-400 text-xs">—</span>'
+                                : r.punchMetrics.canCalc
+                                  ? (r.punchMetrics.punchOT > 0 ? `+${formatNumClean(r.punchMetrics.punchOT)} h` : '0 h')
+                                  : '無法計算';
+
+                            return `
+                              <tr class="hover:bg-gray-50/60">
+                                <td class="px-4 py-2.5 tabular-nums text-gray-800 font-medium whitespace-nowrap">${r.workDate}（${r.weekday}）</td>
+                                <td class="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${inCellCls}" title="${r.isMissingIn ? '上班時間空白' : ''}">${inText}</td>
+                                <td class="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${outCellCls}" title="${r.isMissingOut ? '下班時間空白' : ''}">${outText}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap ${pWorkCls}" title="${r.isUncomputable ? '因打卡空白無法計算上班時數' : ''}">${pWorkText}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap ${pOtCls}" title="${escapeHtml(mismatchTip)}">${pOtText}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums text-gray-600 whitespace-nowrap">${r.workHours > 0 ? `${formatNumClean(r.workHours)} h` : '<span class="text-gray-300">—</span>'}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums font-semibold text-amber-700 whitespace-nowrap">${r.within2 > 0 ? `${formatNumClean(r.within2)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums font-semibold text-red-600 whitespace-nowrap">${r.over2 > 0 ? `${formatNumClean(r.over2)} h` : '<span class="text-gray-300 font-normal">—</span>'}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap ${tsOtCls}" title="${escapeHtml(mismatchTip)}">${r.totalOT > 0 ? `+${formatNumClean(r.totalOT)} h` : (r.isOtMismatch ? '0 h' : '<span class="text-gray-300 font-normal">—</span>')}</td>
+                                <td class="px-2.5 py-2.5 text-right tabular-nums font-semibold whitespace-nowrap" style="color:${r.leaveHours > 0 ? '#C55A11' : '#D1D5DB'};">${r.leaveHours > 0 ? `${formatNumClean(r.leaveHours)} h` : '—'}</td>
+                                <td class="px-4 py-2.5">${leaveDescHtml}</td>
+                              </tr>
+                            `;
+                          }).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  `}
+                </div>
+              `;
+            }).join('')}
           </div>
         </div>
       `;
@@ -2891,18 +3316,28 @@
 
     // ==================== 頁面 6：專案管理（主管，新增專案旁增加「刪除專案」按鈕） ====================
     function renderProjectsPage() {
-      const list = state.projects.filter(p => state.showArchivedProjects ? true : !p.archived);
+      const baseList = state.projects.filter(p => state.showArchivedProjects ? true : !p.archived);
+      const activeCat = state.projectsCategory || '估價';
+      const kw = (state.projectsSearch || '').trim().toLowerCase();
+
+      const matchProject = (p) => {
+        const catOk = isSharedAllCategoryProject(p) || getProjectCategory(p) === activeCat;
+        const kwOk = !kw || (p.name || '').toLowerCase().includes(kw);
+        return catOk && kwOk;
+      };
+      const visibleCount = baseList.filter(matchProject).length;
+
       return `
         <div class="space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="page-title">專案管理</h1>
-              <p class="muted-text mt-1">新增、刪除或編輯專案、設定專案期限（自動計算剩餘工作天，不含六日）及指派成員權限。</p>
+              <p class="muted-text mt-1">新增、刪除或編輯專案、設定專案期限（自動排除六日，已完成專案不再提醒）及指派成員權限。</p>
             </div>
             <div class="flex items-center gap-2.5 flex-wrap">
               <label class="flex items-center gap-2 text-xs text-gray-600 cursor-pointer mr-1">
                 <input type="checkbox" ${state.showArchivedProjects ? 'checked' : ''} onchange="window.app.toggleShowArchived(this.checked)" class="rounded border-gray-300 text-[#4F46E5]" />
-                顯示已封存專案
+                顯示已完成專案
               </label>
               <button type="button" onclick="window.app.openProjectModal()" class="px-4 py-2.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm">
                 ＋ 新增專案
@@ -2913,20 +3348,56 @@
             </div>
           </div>
 
-          ${list.length === 0 ? `
+          <!-- 搜尋框 ＋ 估價／查估／用地／其他 四類型分類切換（比照紀錄總覽） -->
+          <div class="card p-3.5 flex items-center gap-2.5 flex-wrap">
+            <span class="text-xs font-semibold text-gray-600 shrink-0">專案</span>
+            <div class="relative w-[180px] sm:w-[240px] shrink-0">
+              <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+              </svg>
+              <input type="text" id="projectsSearchInput" value="${escapeHtml(state.projectsSearch || '')}"
+                oninput="window.app.filterManageProjects(this.value)"
+                placeholder="搜尋專案關鍵字..."
+                class="w-full pl-7 pr-6 py-1.5 text-xs font-normal text-gray-800 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+              <button type="button" id="projectsSearchClear" onclick="window.app.clearProjectsSearch()"
+                class="${state.projectsSearch ? '' : 'hidden'} absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-[11px] px-0.5" title="清除搜尋">✕</button>
+            </div>
+            <div class="inline-flex items-center gap-1.5 flex-wrap">
+              ${PROJECT_CATEGORIES.map(cat => `
+                <button type="button" onclick="window.app.setProjectsCategory('\${cat}')"
+                  class="px-3 py-1.5 rounded-md text-xs font-semibold border transition \${
+                    activeCat === cat
+                      ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-xs'
+                      : 'bg-white text-gray-700 border-gray-300 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
+                  }">
+                  \${cat}
+                </button>
+              `).join('')}
+            </div>
+            <span id="projectsMatchCount" class="text-xs text-gray-400 ml-auto">共 ${visibleCount} 筆專案</span>
+          </div>
+
+          ${baseList.length === 0 ? `
             <div class="card py-14 text-center">
               <div class="text-sm font-semibold text-gray-700">目前尚無專案</div>
               <button type="button" onclick="window.app.openProjectModal()" class="mt-3 px-4 py-2 rounded-lg bg-[#4F46E5] text-white text-sm font-semibold">建立第一個專案</button>
             </div>
           ` : `
             <div class="grid grid-cols-1 gap-3">
-              ${list.map(p => {
+              ${baseList.map(p => {
+                const projCat = getProjectCategory(p);
+                const isShared = isSharedAllCategoryProject(p);
+                const matched = matchProject(p);
                 const assignees = Array.isArray(p.assignedUserIds)
                   ? p.assignedUserIds.map(id => getUserById(id)).filter(Boolean)
                   : null;
-                const daysLeft = p.deadline ? calcBusinessDaysRemaining(p.deadline) : null;
+                const daysLeft = (!p.archived && p.deadline) ? calcBusinessDaysRemaining(p.deadline) : null;
                 let deadlineHtml = '<span class="text-xs text-gray-400">未設期限</span>';
-                if (p.deadline) {
+                if (p.archived) {
+                  deadlineHtml = p.deadline
+                    ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">已完成（原期限 ${escapeHtml(p.deadline)}）</span>`
+                    : '';
+                } else if (p.deadline) {
                   if (daysLeft < 0) {
                     deadlineHtml = `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">期限 ${escapeHtml(p.deadline)} · 已逾期 ${Math.abs(daysLeft)} 工作天</span>`;
                   } else if (daysLeft <= 7) {
@@ -2936,33 +3407,37 @@
                   }
                 }
                 return `
-                  <div class="card p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${p.archived ? 'opacity-65 bg-gray-50/70' : ''}">
+                  <div data-proj-mgmt-card="1" data-project-name="${escapeHtml((p.name || '').toLowerCase())}" data-project-cat="${escapeHtml(projCat)}" data-project-shared="${isShared ? '1' : '0'}"
+                    class="card p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${p.archived ? 'opacity-70 bg-gray-50/70' : ''} ${matched ? '' : 'hidden'}">
                     <div class="space-y-1.5 min-w-0">
                       <div class="flex items-center gap-2.5 flex-wrap">
                         <span class="w-3 h-3 rounded-full shrink-0" style="background:${escapeHtml(p.color || '#4F46E5')}"></span>
                         <span class="text-sm font-bold text-gray-900 break-words">${escapeHtml(p.name)}</span>
-                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${isSharedAllCategoryProject(p) ? 'bg-slate-100 text-slate-600' : 'bg-indigo-50 text-[#4F46E5]'}">${isSharedAllCategoryProject(p) ? '各類型共用' : escapeHtml(getProjectCategory(p))}</span>
-                        ${p.archived ? '<span class="px-2 py-0.5 rounded text-[11px] bg-gray-200 text-gray-600 font-medium">已封存</span>' : ''}
+                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold ${isShared ? 'bg-slate-100 text-slate-600' : 'bg-indigo-50 text-[#4F46E5]'}">${isShared ? '各類型共用' : escapeHtml(projCat)}</span>
+                        ${p.archived ? '<span class="px-2 py-0.5 rounded text-[11px] bg-emerald-100 text-emerald-700 font-semibold">已完成</span>' : ''}
                         ${deadlineHtml}
                       </div>
                       <div class="flex items-center gap-1.5 flex-wrap text-xs text-gray-500">
                         <span>配案成員：</span>
                         ${assignees === null ? '<span class="text-amber-600 font-medium">尚未設定配案（請點編輯勾選成員）</span>'
                           : assignees.length === 0 ? '<span class="text-gray-400">尚未指派任何成員</span>'
-                          : assignees.map(u => `<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-medium">${escapeHtml(getUserDisplayName(u))}</span>`).join('')}
+                          : assignees.map(u => `<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-medium">\${escapeHtml(getUserDisplayName(u))}</span>`).join('')}
                       </div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                       <button type="button" onclick="window.app.openProjectModal('${p.id}')" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50">
                         編輯 / 配案
                       </button>
-                      <button type="button" onclick="window.app.toggleArchiveProject('${p.id}')" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-600 hover:bg-gray-50">
-                        ${p.archived ? '還原' : '封存'}
+                      <button type="button" onclick="window.app.toggleArchiveProject('${p.id}')" class="px-3 py-1.5 rounded-lg border ${p.archived ? 'border-gray-300 text-gray-600 hover:bg-gray-50' : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'} text-xs font-semibold">
+                        ${p.archived ? '還原' : '完成'}
                       </button>
                     </div>
                   </div>
                 `;
               }).join('')}
+              <div id="projectsNoMatchCard" class="card py-10 text-center text-xs text-gray-400 \${visibleCount > 0 ? 'hidden' : ''}">
+                此類型或關鍵字下尚無符合的專案
+              </div>
             </div>
           `}
         </div>
@@ -3628,7 +4103,7 @@
       showToast('已匯出 EXCEL 報表', 'success');
     }
 
-    // 依人分頁匯出月加班統計 Excel（A~C、隱藏 D~I、J 上班、K 下班、L 加班、M~U 各類假別、V 其他備註）
+    // 依人分頁匯出月加班統計 Excel（自動帶入 J 上班 / K 下班、V 其他備註，並同步標示空白／不符之淺橘色底色）
     async function exportOvertimeExcel() {
       if (typeof ExcelJS === 'undefined') {
         showToast('ExcelJS 函式庫尚未載入完成，請稍後再試。', 'error');
@@ -3650,6 +4125,11 @@
         bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
         right: { style: 'thin', color: { argb: 'FFD1D5DB' } },
       };
+      const lightOrangeFill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFFEDD5' },
+      };
 
       const colLetters = [
         '', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
@@ -3658,11 +4138,12 @@
 
       targetUsers.forEach((u) => {
         const uName = getUserDisplayName(u);
+        const empCode = NAME_TO_EMP_CODE[uName] || '';
         const sheetName = makeUniqueSheetName(uName, usedSheetNames);
         const ws = wb.addWorksheet(sheetName);
 
         const widths = [
-          9, 14, 11,                    // A, B, C
+          9, 15, 11,                    // A, B, C
           8, 8, 8, 8, 8, 8,             // D~I (hidden)
           9, 9, 9,                      // J(上班), K(下班), L(加班)
           9, 9, 9, 9, 9, 9, 9, 9, 9,    // M(公假1)~U(其他9)
@@ -3694,22 +4175,26 @@
         const myMonthEntries = state.timeEntries.filter(
           e => e.userId === u.id && e.workDate >= start && e.workDate <= end
         );
+        const pMap = getPunchMapForUserMonth(u, ym);
+        const hasMonthPunch = pMap.size > 0;
+
         const workMap = new Map();
-        const leaveMap = new Map();      // date -> { colIdx: hours }
-        const otherNoteMap = new Map();  // date -> string[]（對應 V 欄）
+        const leaveMap = new Map();
+        const fullLeaveDates = new Set();
+        const otherNoteMap = new Map();
 
         myMonthEntries.forEach(e => {
           if (!isLeaveEntry(e)) {
             workMap.set(e.workDate, (workMap.get(e.workDate) || 0) + getEntryHours(e));
           } else {
             const leaveInfo = getLeaveInfo(e);
+            if (leaveInfo && leaveInfo.isFullDay) fullLeaveDates.add(e.workDate);
             const hrs = leaveInfo ? leaveInfo.hours : 0;
             if (hrs > 0) {
               const cIdx = mapLeaveNoteToColumnIndex(leaveInfo.leaveType || getEntryNote(e));
               if (!leaveMap.has(e.workDate)) leaveMap.set(e.workDate, {});
               const obj = leaveMap.get(e.workDate);
               obj[cIdx] = Math.round(((obj[cIdx] || 0) + hrs) * 100) / 100;
-
               if (cIdx === 21 && leaveInfo.otherNote) {
                 if (!otherNoteMap.has(e.workDate)) otherNoteMap.set(e.workDate, []);
                 otherNoteMap.get(e.workDate).push(leaveInfo.otherNote);
@@ -3726,10 +4211,39 @@
           const workH = workMap.get(dateStr) || 0;
           const ot = calcDailyOvertime(dateStr, workH);
           const hasLeave = leaveMap.has(dateStr);
-          if (isWeekday || ot.totalOT > 0 || hasLeave) {
+          const punchRec = pMap.get(dateStr) || null;
+
+          if (isWeekday || ot.totalOT > 0 || hasLeave || punchRec) {
+            const punchIn = punchRec ? (punchRec.punchIn || '') : '';
+            const punchOut = punchRec ? (punchRec.punchOut || '') : '';
+            const pm = calcPunchMetrics(dateStr, punchIn, punchOut);
+            const isFullLeave = fullLeaveDates.has(dateStr);
+
+            let isMissingIn = false;
+            let isMissingOut = false;
+            let isUncomputable = false;
+            let isOtMismatch = false;
+
+            if (punchRec || (hasMonthPunch && !isFullLeave)) {
+              if (!(isFullLeave && !punchIn && !punchOut)) {
+                isMissingIn = !pm.hasIn;
+                isMissingOut = !pm.hasOut;
+                isUncomputable = !pm.canCalc;
+                if (pm.canCalc) {
+                  isOtMismatch = Math.abs(pm.punchOT - ot.totalOT) > 1e-6;
+                }
+              }
+            }
+
             datesToList.push({
               dateStr,
               otTotal: ot.totalOT,
+              punchIn,
+              punchOut,
+              isMissingIn,
+              isMissingOut,
+              isUncomputable,
+              isOtMismatch,
               leaves: leaveMap.get(dateStr) || {},
               otherNotes: otherNoteMap.get(dateStr) || [],
             });
@@ -3747,9 +4261,12 @@
 
           if (idx === 0) {
             row.getCell(1).value = 'Dep_00';
-            row.getCell(2).value = uName;
+            row.getCell(2).value = empCode ? `${empCode}:${uName}` : uName;
           }
           row.getCell(3).value = formatMMDDWithWeekday(item.dateStr);
+
+          if (item.punchIn) row.getCell(10).value = item.punchIn;
+          if (item.punchOut) row.getCell(11).value = item.punchOut;
 
           if (item.otTotal > 0) {
             const lCell = row.getCell(12);
@@ -3780,6 +4297,11 @@
             cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: c === 22 };
             cell.border = thinBorder;
           }
+
+          // 淺橘色標示空白／無法計算／加班不相符欄位
+          if (item.isMissingIn) row.getCell(10).fill = lightOrangeFill;
+          if (item.isMissingOut) row.getCell(11).fill = lightOrangeFill;
+          if (item.isUncomputable || item.isOtMismatch) row.getCell(12).fill = lightOrangeFill;
         });
 
         const lastDataRow = datesToList.length + 1;
@@ -3864,13 +4386,36 @@
       },
 
       navigate(page) {
+        const isSwitching = state.activePage !== page;
         state.activePage = page;
         if (page === 'monthly') {
           const today = getTodayStr();
-          state.monthlyReportUserId = isManager() ? state.authUser.uid : LEAVE_SCHEDULE_KEY;
+          state.monthlyReportUserId = state.authUser.uid;
           state.monthlyReportYear = Number(today.slice(0, 4));
           state.monthlyReportScrollMonth = today.slice(0, 7);
         }
+        this.toggleMobileMenu(false);
+        renderApp();
+        if (isSwitching) {
+          checkAndShowRejectedAlert();
+        }
+      },
+      resolveCustomConfirm(ok) {
+        const checked = Boolean(document.getElementById('customConfirmCheckbox')?.checked);
+        document.getElementById('customConfirmModal').classList.add('hidden');
+        if (customConfirmResolver) {
+          const fn = customConfirmResolver;
+          customConfirmResolver = null;
+          fn({ confirmed: Boolean(ok), checked });
+        }
+      },
+      closeRejectedAlertModal() {
+        document.getElementById('rejectedAlertModal').classList.add('hidden');
+      },
+      goToRejectedDate(workDate) {
+        document.getElementById('rejectedAlertModal').classList.add('hidden');
+        state.activePage = 'daily';
+        state.selectedDate = workDate || getTodayStr();
         this.toggleMobileMenu(false);
         renderApp();
       },
@@ -3910,8 +4455,11 @@
         renderApp();
       },
       setMonthlyReportUser(uid) {
-        if (!isManager()) return;
-        state.monthlyReportUserId = uid || state.authUser.uid;
+        if (isManager()) {
+          state.monthlyReportUserId = uid || state.authUser.uid;
+        } else {
+          state.monthlyReportUserId = (uid === LEAVE_SCHEDULE_KEY) ? LEAVE_SCHEDULE_KEY : state.authUser.uid;
+        }
         renderApp();
       },
       setOverviewCategory(cat) {
@@ -3952,7 +4500,13 @@
           showToast('該日日報已鎖定，無法刪除。', 'warning');
           return;
         }
-        if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+        const { confirmed } = await showConfirmDialog({
+          title: '刪除紀錄確認',
+          message: '確定要刪除這筆工時／休假紀錄嗎？',
+          confirmText: '確定刪除',
+          danger: true,
+        });
+        if (!confirmed) return;
         try {
           await deleteDoc(docRef('timeEntries', entryId));
           showToast('已刪除紀錄', 'info');
@@ -4027,8 +4581,13 @@
           warnings.push(`• 當日時數未滿 8 小時（目前工作 ${formatHoursShort(workHours)}${leaveHours > 0 ? `＋休假 ${formatHoursShort(leaveHours)}` : ''}）`);
         }
         if (warnings.length > 0) {
-          const proceed = confirm(`【送出日報提醒】\n${warnings.join('\n')}\n\n點選「確定」仍將送出日報；點選「取消」可返回修改。`);
-          if (!proceed) return;
+          const { confirmed } = await showConfirmDialog({
+            title: '送出日報提醒',
+            message: `\${warnings.join('\n')}\n\n點選「確定」仍將送出日報；點選「取消」可返回修改。`,
+            confirmText: '確定',
+            cancelText: '取消',
+          });
+          if (!confirmed) return;
         }
 
         const subId = `${uid}_${workDate}`;
@@ -4138,21 +4697,53 @@
         renderApp();
       },
       async confirmDeleteSelectedApprovalHistory() {
-        const visibleIds = new Set(getFilteredApprovalHistory().map(s => s.id));
-        const targets = Array.from(state.selectedApprovalDeleteIds).filter(id => visibleIds.has(id));
+        const filteredSubs = getFilteredApprovalHistory();
+        const targets = filteredSubs.filter(s => state.selectedApprovalDeleteIds.has(s.id));
         if (targets.length === 0) return;
-        if (!confirm(`確定要從「審核紀錄」頁面清除這 ${targets.length} 筆紀錄嗎？\n（此動作僅清理審核紀錄頁面，不會影響成員工時、加班統計或原日報鎖定狀態）`)) {
-          return;
-        }
+
+        const { confirmed, checked: deleteEntries } = await showConfirmDialog({
+          title: '刪除並退回確認',
+          message: `確定要「刪除並退回」這 ${targets.length} 筆審核紀錄嗎？\n\n執行後將從審核紀錄移除並退回給該成員（成員切換頁面時將跳出退回提醒）。`,
+          confirmText: '確認刪除並退回',
+          cancelText: '取消',
+          danger: true,
+          checkboxLabel: '同時刪除該日對應之工時明細與休假紀錄（連動更新加班統計、月報表與休假表；若取消勾選則保留明細並解鎖供成員修改）',
+          checkboxDefault: true,
+        });
+        if (!confirmed) return;
+
         try {
-          for (const id of targets) {
-            await updateDoc(docRef('dailySubmissions', id), { hiddenFromHistory: true });
+          let deletedEntryCount = 0;
+          for (const sub of targets) {
+            if (deleteEntries) {
+              const relatedEntries = state.timeEntries.filter(
+                e => e.userId === sub.userId && e.workDate === sub.workDate
+              );
+              if (relatedEntries.length > 0) {
+                await Promise.all(relatedEntries.map(e => deleteDoc(docRef('timeEntries', e.id))));
+                deletedEntryCount += relatedEntries.length;
+              }
+            }
+            await updateDoc(docRef('dailySubmissions', sub.id), {
+              status: 'rejected',
+              hiddenFromHistory: true,
+              reviewedBy: state.authUser.uid,
+              reviewedAt: serverTimestamp(),
+              rejectReason: deleteEntries
+                ? '主管已刪除原審核紀錄與該日工時／休假明細並退回，請重新填寫後送出。'
+                : '主管已撤銷原審核紀錄並退回，請修改該日工時／休假明細後重新送出。',
+            });
           }
           state.selectedApprovalDeleteIds.clear();
           state.approvalDeleteMode = false;
-          showToast(`已清理 ${targets.length} 筆審核紀錄`, 'success');
+          showToast(
+            deleteEntries
+              ? `已刪除並退回 ${targets.length} 筆審核紀錄，並連動清除 ${deletedEntryCount} 筆工時／休假明細`
+              : `已刪除並退回 ${targets.length} 筆審核紀錄（已解鎖供成員修改）`,
+            'success'
+          );
         } catch (err) {
-          showToast('清理審核紀錄失敗：' + err.message, 'error');
+          showToast('刪除並退回失敗：' + err.message, 'error');
         }
       },
       toggleApprovalExpand(subId) {
@@ -4222,7 +4813,7 @@
       },
       exportReportExcel,
 
-      // 加班統計與匯入打卡紀錄（預留功能，僅限會計）
+      // 加班統計與匯入打卡紀錄
       setOvertimeMonth(val) {
         if (!val) return;
         state.overtimeMonth = val;
@@ -4232,19 +4823,187 @@
         state.overtimeFilterUserId = uid || 'all';
         renderApp();
       },
+      toggleOvertimeOnlyAnomalies(checked) {
+        state.overtimeOnlyAnomalies = Boolean(checked);
+        renderApp();
+      },
       handleImportPunchRecord() {
-        if (!isAccountant()) {
-          showToast('此功能僅限會計人員使用。', 'warning');
+        if (!canImportPunchRecord()) {
+          showToast('此功能僅限主管與會計人員使用。', 'warning');
           return;
         }
-        showToast('「匯入打卡紀錄」功能已預留，將於日後版本開放匯入與比對。', 'info');
+        const inp = document.getElementById('punchFileInput');
+        if (inp) {
+          inp.value = '';
+          inp.click();
+        }
+      },
+      async onPunchFileSelected(ev) {
+        const file = ev.target && ev.target.files && ev.target.files[0];
+        if (!file) return;
+        if (typeof XLSX === 'undefined') {
+          showToast('Excel 解析函式庫尚未載入，請重新整理後再試。', 'error');
+          return;
+        }
+
+        const fallbackYear = Number((state.overtimeMonth || getTodayStr().slice(0, 7)).slice(0, 4));
+        showToast('正在解析並匯入打卡紀錄，請稍候...', 'info');
+
+        try {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const parsedRecords = new Map();
+          const matchedNames = new Set();
+          const monthCounts = new Map();
+
+          for (const sheetName of wb.SheetNames) {
+            const ws = wb.Sheets[sheetName];
+            if (!ws || !ws['!ref']) continue;
+            const range = XLSX.utils.decode_range(ws['!ref']);
+
+            let currentEmp = resolveEmployeeFromPunch(sheetName, '');
+
+            for (let r = range.s.r; r <= range.e.r; r++) {
+              const cellB = ws[XLSX.utils.encode_cell({ r, c: 1 })]; // B 欄：名稱
+              const cellC = ws[XLSX.utils.encode_cell({ r, c: 2 })]; // C 欄：日期
+              const cellJ = ws[XLSX.utils.encode_cell({ r, c: 9 })]; // J 欄：上班
+              const cellK = ws[XLSX.utils.encode_cell({ r, c: 10 })]; // K 欄：下班
+
+              const bText = cellB ? String(cellB.w || cellB.v || '').trim() : '';
+              if (bText && bText !== '名稱') {
+                const resolved = resolveEmployeeFromPunch(sheetName, bText);
+                if (resolved) currentEmp = resolved;
+              }
+
+              const workDate = parseExcelDateCell(cellC, fallbackYear);
+              if (!workDate || !currentEmp) continue;
+
+              const punchIn = parseExcelTimeCell(cellJ);
+              const punchOut = parseExcelTimeCell(cellK);
+
+              const matchedUser = state.users.find(u => getUserDisplayName(u) === currentEmp.empName);
+              const userId = matchedUser
+                ? matchedUser.id
+                : (currentEmp.empCode ? `emp_${currentEmp.empCode}` : `emp_${currentEmp.empName}`);
+              const docId = `${userId}_${workDate}`;
+              const ym = workDate.slice(0, 7);
+
+              matchedNames.add(currentEmp.empName);
+              monthCounts.set(ym, (monthCounts.get(ym) || 0) + 1);
+
+              parsedRecords.set(docId, {
+                docId,
+                data: {
+                  userId,
+                  empCode: currentEmp.empCode || '',
+                  empName: currentEmp.empName,
+                  workDate,
+                  ym,
+                  punchIn,
+                  punchOut,
+                  importedBy: state.authUser.uid,
+                  updatedAt: serverTimestamp(),
+                },
+              });
+            }
+          }
+
+          const items = Array.from(parsedRecords.values());
+          if (items.length === 0) {
+            showToast('檔案中未偵測到可對應的成員或日期打卡資料，請確認工作表包含 B 欄名稱、C 欄日期與 J／K 欄時間。', 'warning');
+            return;
+          }
+
+          // 分批平行寫入 Firestore 加快匯入速度
+          const BATCH_SIZE = 25;
+          for (let i = 0; i < items.length; i += BATCH_SIZE) {
+            const chunk = items.slice(i, i + BATCH_SIZE);
+            await Promise.all(
+              chunk.map(it => setDoc(docRef('punchRecords', it.docId), it.data, { merge: true }))
+            );
+          }
+
+          // 若匯入資料集中在其他月份，自動切換至該月份方便立即檢視
+          let topYm = state.overtimeMonth;
+          let maxCnt = 0;
+          monthCounts.forEach((cnt, ym) => {
+            if (cnt > maxCnt) { maxCnt = cnt; topYm = ym; }
+          });
+          if (topYm && topYm !== state.overtimeMonth) {
+            state.overtimeMonth = topYm;
+          }
+
+          showToast(`成功匯入 ${matchedNames.size} 位成員、共 ${items.length} 筆打卡紀錄（${topYm}）`, 'success');
+          renderApp();
+        } catch (err) {
+          console.error('Import punch error:', err);
+          showToast('匯入打卡紀錄失敗：' + err.message, 'error');
+        }
+      },
+      async clearMonthPunchRecords() {
+        if (!canImportPunchRecord()) return;
+        const ym = state.overtimeMonth || getTodayStr().slice(0, 7);
+        const { start, end } = getMonthRange(ym);
+        const targets = state.punchRecords.filter(p => p.workDate >= start && p.workDate <= end);
+        if (targets.length === 0) return;
+        const { confirmed } = await showConfirmDialog({
+          title: '清除打卡紀錄確認',
+          message: `確定要清除 ${ym} 已匯入的 ${targets.length} 筆打卡紀錄嗎？\n（不會影響成員已填寫的工時明細）`,
+          confirmText: '確定清除',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          const BATCH_SIZE = 25;
+          for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+            const chunk = targets.slice(i, i + BATCH_SIZE);
+            await Promise.all(chunk.map(p => deleteDoc(docRef('punchRecords', p.id))));
+          }
+          showToast(`已清除 ${ym} 的打卡紀錄`, 'info');
+        } catch (err) {
+          showToast('清除失敗：' + err.message, 'error');
+        }
       },
       exportOvertimeExcel,
 
-      // 專案管理（新增/編輯/封存/刪除10秒倒數）
+      // 專案管理（新增/編輯/完成/刪除10秒倒數）
       toggleShowArchived(checked) {
         state.showArchivedProjects = checked;
         renderApp();
+      },
+      setProjectsCategory(cat) {
+        if (!PROJECT_CATEGORIES.includes(cat)) return;
+        state.projectsCategory = cat;
+        renderApp();
+      },
+      filterManageProjects(val) {
+        state.projectsSearch = val || '';
+        const kw = state.projectsSearch.trim().toLowerCase();
+        const activeCat = state.projectsCategory || '估價';
+        const clearBtn = document.getElementById('projectsSearchClear');
+        if (clearBtn) clearBtn.classList.toggle('hidden', !state.projectsSearch);
+        const cards = document.querySelectorAll('[data-proj-mgmt-card="1"]');
+        let visibleCount = 0;
+        cards.forEach(card => {
+          const pName = card.getAttribute('data-project-name') || '';
+          const pCat = card.getAttribute('data-project-cat') || '估價';
+          const isShared = card.getAttribute('data-project-shared') === '1';
+          const show = (isShared || pCat === activeCat) && (!kw || pName.includes(kw));
+          card.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+        const emptyCard = document.getElementById('projectsNoMatchCard');
+        if (emptyCard) emptyCard.classList.toggle('hidden', visibleCount > 0);
+        const countEl = document.getElementById('projectsMatchCount');
+        if (countEl) countEl.textContent = `共 ${visibleCount} 筆專案`;
+      },
+      clearProjectsSearch() {
+        const inp = document.getElementById('projectsSearchInput');
+        if (inp) {
+          inp.value = '';
+          inp.focus();
+        }
+        this.filterManageProjects('');
       },
       openProjectModal(projectId = '') {
         const proj = projectId ? getProjectById(projectId) : null;
@@ -4286,7 +5045,7 @@
         if (!p) return;
         try {
           await updateDoc(docRef('projects', projectId), { archived: !p.archived });
-          showToast(p.archived ? '已還原專案' : '已封存專案', 'info');
+          showToast(p.archived ? '已還原專案' : '已完成專案', 'info');
         } catch (err) {
           showToast('更新專案狀態失敗：' + err.message, 'error');
         }
@@ -4298,7 +5057,7 @@
         }
         const sel = document.getElementById('deleteProjectSelect');
         sel.innerHTML = state.projects.map(p =>
-          `<option value="${p.id}">${escapeHtml(p.name)}${p.archived ? '（已封存）' : ''}</option>`
+          `<option value="${p.id}">${escapeHtml(p.name)}${p.archived ? '（已完成）' : ''}</option>`
         ).join('');
         document.getElementById('deleteProjectModal').classList.remove('hidden');
         startDeleteProjectCountdown();

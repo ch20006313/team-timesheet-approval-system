@@ -397,8 +397,7 @@
                 <option value="事假">事假</option>
                 <option value="病假">病假</option>
                 <option value="特休">特休</option>
-                <option value="出差">出差</option>
-                <option value="曠職">曠職</option>
+                <option value="出差">出差</option>                
                 <option value="產假">產假</option>
                 <option value="喪假">喪假</option>
                 <option value="其他">其他</option>
@@ -766,6 +765,7 @@
     const WEEKDAY_FULL = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
     const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他'];
     const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '產假', '喪假', '其他'];
+    const SUPER_MANAGER_UID = 'i0uCLJSy8tWOr5QZIDSJpGDw4Yw2';
     const LEAVE_SCHEDULE_KEY = '__LEAVE_SCHEDULE__';
     const DEFAULT_EMP_MAP = {
       '00014': '廖耀銘',
@@ -809,7 +809,7 @@
       approvalFilterUserId: 'all',
       approvalFilterMonth: '',
       approvalFilterDate: '',
-      approvalDeleteMode: false,
+      showHiddenRejected: false,
       selectedApprovalDeleteIds: new Set(),
       overviewViewUserId: '',
       monthlyReportUserId: '',
@@ -1342,6 +1342,9 @@
     function isManager() {
       return state.profile && state.profile.role === 'manager';
     }
+    function isSuperManager() {
+      return Boolean(state.authUser && state.authUser.uid === SUPER_MANAGER_UID);
+    }
     function isAccountant() {
       return state.profile && state.profile.role === 'accountant';
     }
@@ -1440,7 +1443,6 @@
         dropdownEl.innerHTML = opts.map(v => `
           <button type="button" data-val="${v}" class="w-full text-left px-3.5 py-2 text-sm hover:bg-[#EEF2FF] hover:text-[#4F46E5] flex items-center justify-between transition">
             <span class="font-medium tabular-nums">${v} 小時</span>
-            <span class="text-xs text-gray-400 tabular-nums">${Math.round(parseFloat(v) * 60)} 分鐘</span>
           </button>
         `).join('');
         dropdownEl.classList.remove('hidden');
@@ -2005,8 +2007,14 @@
               ` : ''}
 
               ${locked ? `
-                <div class="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-800">
-                  此日期日報狀態為「${selStatus === 'approved' ? '已核准' : '待審核'}」，工時與休假紀錄已鎖定無法修改。
+                <div class="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span>此日期日報狀態為「${selStatus === 'approved' ? '已核准' : '待審核'}」，工時與休假紀錄已鎖定無法修改。</span>
+                  ${isSuperManager() ? `
+                    <button type="button" onclick="window.app.unlockDailySubmission('${uid}', '${selDate}')"
+                      class="px-3 py-1 rounded-md bg-white border border-amber-400 text-amber-900 font-semibold hover:bg-amber-100 shrink-0 transition">
+                      解除鎖定（開放編輯）
+                    </button>
+                  ` : ''}
                 </div>
               ` : ''}
             </div>
@@ -2051,7 +2059,7 @@
       return `
         <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70 transition">
           <div class="flex items-center gap-3 min-w-0 flex-wrap">
-            ${showDate ? `<span class="text-sm font-medium text-gray-600 tabular-nums shrink-0 w-[86px]">${escapeHtml(e.workDate)}</span>` : ''}
+            ${showDate ? `<span class="text-sm font-medium text-gray-600 tabular-nums whitespace-nowrap shrink-0 w-[108px]">${escapeHtml(e.workDate)}</span>` : ''}
             <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-sm font-medium max-w-full">
               <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(dotColor)}"></span>
               <span class="break-words">${escapeHtml(labelName)}</span>
@@ -2067,7 +2075,6 @@
                 <div class="text-xs text-gray-400">不可添時數</div>
               ` : `
                 <div class="text-sm font-bold text-gray-900">${formatHoursShort(hours)}</div>
-                <div class="text-xs text-gray-400">${mins} 分</div>
               `}
             </div>
             <div class="flex items-center gap-1.5">
@@ -2293,6 +2300,24 @@
             </div>
           ` : ''}
 
+          ${isSuperManager() ? (() => {
+            const lockedDays = weekDates.filter(d => isDateLocked(targetUid, d));
+            if (lockedDays.length === 0) return '';
+            return `
+              <div class="p-3 rounded-[10px] bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 flex-wrap text-xs text-amber-900">
+                <span class="font-semibold">本週已鎖定日期（點選即可解除鎖定開放編輯）：</span>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${lockedDays.map(d => `
+                    <button type="button" onclick="window.app.unlockDailySubmission('${targetUid}', '${d}')"
+                      class="px-2.5 py-1 rounded-md bg-white border border-amber-300 text-amber-900 font-semibold hover:bg-amber-100 tabular-nums transition">
+                      解鎖 ${d}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          })() : ''}
+
           <div>
             <div class="flex items-center gap-2 mb-3 text-gray-900 font-bold text-base">
               <svg class="w-5 h-5 text-[#4F46E5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -2402,7 +2427,7 @@
       `;
     }
 
-    // ==================== 頁面 2B：月報表 / 全員休假表 ====================
+    // ==================== 頁面 2B：月報表 / 全員休假表（未審核淺橘色提醒、本人可直接點擊編輯 ＋ 匯出 Excel） ====================
     function renderMonthlyReportPage() {
       const today = getTodayStr();
       const todayYear = Number(today.slice(0, 4));
@@ -2414,9 +2439,9 @@
         ? state.monthlyReportUserId
         : state.authUser.uid;
       const targetUser = getUserById(targetUid) || state.profile;
+      const isViewingSelf = targetUid === state.authUser.uid;
       const MONTH_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 
-      // 依模式預先分組該年度紀錄
       const byDateMap = new Map();
       const yearEntries = isLeaveScheduleMode
         ? state.timeEntries.filter(e => isLeaveEntry(e) && String(e.workDate || '').startsWith(`${year}-`))
@@ -2449,9 +2474,13 @@
             const isWeekend = j >= 5;
             const dayEnts = byDateMap.get(dateStr) || [];
             const lines = [];
+            let cellUnapproved = false;
+            let cellTooltip = '';
+            let dayStatus = 'draft';
+            let isOwnEditableDay = false;
+            let isOwnPendingDay = false;
 
             if (isLeaveScheduleMode) {
-              // 全員休假表模式：顯示假別項目（例：王堯宇 加班換休(15:30-17:30) (代:吳柏祥)）
               const sortedLeaves = [...dayEnts].sort((a, b) =>
                 getUserDisplayName(getUserById(a.userId)).localeCompare(getUserDisplayName(getUserById(b.userId)), 'zh-Hant')
               );
@@ -2459,6 +2488,13 @@
                 const uName = getUserDisplayName(getUserById(e.userId));
                 const info = getLeaveInfo(e);
                 if (!info) return;
+                const st = getDayStatus(e.userId, dateStr);
+                const unapproved = st !== 'approved';
+                const isOwn = e.userId === state.authUser.uid;
+                const canClickEdit = isOwn && (st === 'draft' || st === 'rejected');
+                const isOwnPending = isOwn && st === 'submitted';
+                if (unapproved) cellUnapproved = true;
+
                 const typeLabel = info.leaveType || '其他';
                 const leaveLabel = info.isFullDay
                   ? typeLabel
@@ -2466,35 +2502,75 @@
                 const proxyTag = info.proxyName
                   ? `<span class="text-[10px] text-gray-500 font-normal"> (代:${escapeHtml(info.proxyName)})</span>`
                   : '';
+                const itemBg = unapproved
+                  ? (canClickEdit
+                      ? 'bg-orange-100 hover:bg-orange-200/80 rounded px-1 py-0.5 cursor-pointer transition'
+                      : (isOwnPending ? 'bg-orange-100 rounded px-1 py-0.5 cursor-pointer' : 'bg-orange-100 rounded px-1 py-0.5'))
+                  : '';
+                const tip = canClickEdit
+                  ? 'title="點擊編輯您的未審核休假紀錄"'
+                  : (isOwnPending ? 'title="已送出待審核（鎖定中）"' : (unapproved ? 'title="此筆休假尚未審核通過"' : ''));
+                const clickAttr = (canClickEdit || isOwnPending)
+                  ? `onclick="window.app.openMonthlyEntry('${e.id}', '${dateStr}')"`
+                  : '';
+
                 lines.push(
-                  `<div class="text-[12px] leading-snug break-words"><span class="font-semibold text-gray-900">${escapeHtml(uName)}</span> <span class="font-semibold tabular-nums" style="color:#C55A11;">${escapeHtml(leaveLabel)}</span>${proxyTag}</div>`
+                  `<div ${clickAttr} class="text-[12px] leading-snug break-words ${itemBg}" ${tip}><span class="font-semibold text-gray-900">${escapeHtml(uName)}</span> <span class="font-semibold tabular-nums" style="color:#C55A11;">${escapeHtml(leaveLabel)}</span>${proxyTag}</div>`
                 );
               });
+              if (cellUnapproved) cellTooltip = '含尚未審核通過之休假紀錄（本人草稿／退回紀錄可點擊編輯）';
             } else {
-              // 個人月報表模式：顯示假別項目（整天顯示假別名稱，非整天顯示假別(起訖時間)）
+              dayStatus = getDayStatus(targetUid, dateStr);
+              isOwnEditableDay = isViewingSelf && (dayStatus === 'draft' || dayStatus === 'rejected');
+              isOwnPendingDay = isViewingSelf && dayStatus === 'submitted';
+
+              if (dayEnts.length > 0 && dayStatus !== 'approved') {
+                cellUnapproved = true;
+                const stText = dayStatus === 'submitted'
+                  ? '待審核（鎖定中）'
+                  : dayStatus === 'rejected'
+                    ? (isViewingSelf ? '已退回（點擊項目可編輯）' : '已退回')
+                    : (isViewingSelf ? '草稿未送出（點擊項目可編輯）' : '草稿未送出');
+                cellTooltip = `尚未審核通過（目前狀態：${stText}）`;
+              }
+
               const workItems = new Map();
               const leaveItems = [];
 
               dayEnts.forEach(e => {
                 if (isLeaveEntry(e)) {
                   const info = getLeaveInfo(e);
-                  if (info) leaveItems.push(info);
+                  if (info) leaveItems.push({ entryId: e.id, info });
                 } else {
                   const proj = getProjectById(e.projectId);
                   const projName = proj ? proj.name : '（已刪除專案）';
                   const note = getEntryNote(e);
                   const displayLabel = (isNoteOverrideProjectName(projName) && note) ? note : projName;
                   const hrs = getEntryHours(e);
-                  workItems.set(displayLabel, Math.round(((workItems.get(displayLabel) || 0) + hrs) * 100) / 100);
+                  const prev = workItems.get(displayLabel) || { hours: 0, entryIds: [] };
+                  prev.hours = Math.round((prev.hours + hrs) * 100) / 100;
+                  prev.entryIds.push(e.id);
+                  workItems.set(displayLabel, prev);
                 }
               });
 
-              workItems.forEach((hrs, label) => {
+              workItems.forEach((item, label) => {
+                const canClick = isOwnEditableDay || isOwnPendingDay;
+                const clickAction = item.entryIds.length === 1
+                  ? `window.app.openMonthlyEntry('${item.entryIds[0]}', '${dateStr}')`
+                  : `window.app.goToMonthlyDate('${dateStr}')`;
+                const hoverCls = isOwnEditableDay
+                  ? 'cursor-pointer rounded px-1 py-0.5 hover:bg-orange-200/80 transition'
+                  : (isOwnPendingDay ? 'cursor-pointer rounded px-1 py-0.5' : '');
+                const titleAttr = isOwnEditableDay
+                  ? (item.entryIds.length === 1 ? 'title="點擊編輯此筆工時"' : 'title="當日此項目有多筆明細，點擊前往日報編輯"')
+                  : (isOwnPendingDay ? 'title="已送出待審核（鎖定中）"' : '');
                 lines.push(
-                  `<div class="text-[12px] leading-snug text-gray-900 break-words">${escapeHtml(label)}-<span class="font-semibold tabular-nums" style="color:#0070C0;">${formatNumClean(hrs)}H</span></div>`
+                  `<div ${canClick ? `onclick="${clickAction}"` : ''} ${titleAttr} class="text-[12px] leading-snug text-gray-900 break-words ${hoverCls}">${escapeHtml(label)}-<span class="font-semibold tabular-nums" style="color:#0070C0;">${formatNumClean(item.hours)}H</span></div>`
                 );
               });
-              leaveItems.forEach(info => {
+
+              leaveItems.forEach(({ entryId, info }) => {
                 const typeLabel = info.leaveType || '其他';
                 const leaveText = info.isFullDay
                   ? typeLabel
@@ -2502,15 +2578,35 @@
                 const proxyTag = info.proxyName
                   ? `<span class="text-[10px] text-gray-500 font-normal"> (代:${escapeHtml(info.proxyName)})</span>`
                   : '';
+                const canClick = isOwnEditableDay || isOwnPendingDay;
+                const hoverCls = isOwnEditableDay
+                  ? 'cursor-pointer rounded px-1 py-0.5 hover:bg-orange-200/80 transition'
+                  : (isOwnPendingDay ? 'cursor-pointer rounded px-1 py-0.5' : '');
+                const titleAttr = isOwnEditableDay
+                  ? 'title="點擊編輯此筆休假"'
+                  : (isOwnPendingDay ? 'title="已送出待審核（鎖定中）"' : '');
                 lines.push(
-                  `<div class="text-[12px] leading-snug font-semibold tabular-nums break-words" style="color:#C55A11;">${escapeHtml(leaveText)}${proxyTag}</div>`
+                  `<div ${canClick ? `onclick="window.app.openMonthlyEntry('${entryId}', '${dateStr}')"` : ''} ${titleAttr} class="text-[12px] leading-snug font-semibold tabular-nums break-words ${hoverCls}" style="color:#C55A11;">${escapeHtml(leaveText)}${proxyTag}</div>`
                 );
               });
             }
 
+            const cellBgClass = (!isLeaveScheduleMode && cellUnapproved)
+              ? 'bg-orange-100/90'
+              : (isTodayCell ? 'bg-indigo-50/60' : (isWeekend ? 'bg-gray-50/50' : 'bg-white'));
+
+            const statusCornerHtml = (!isLeaveScheduleMode && cellUnapproved)
+              ? (isOwnEditableDay
+                  ? `<button type="button" onclick="window.app.goToMonthlyDate('${dateStr}')" class="text-[10px] font-semibold text-orange-900 bg-orange-200/80 hover:bg-orange-300/80 px-1.5 py-0.5 rounded transition" title="前往 ${dateStr} 日報填寫進行編輯或送出">未審・前往</button>`
+                  : `<span class="text-[10px] font-semibold text-orange-800">${dayStatus === 'submitted' ? '待審' : '未審'}</span>`)
+              : '';
+
             cells.push(`
-              <td class="border border-gray-900 p-1.5 h-[112px] align-top ${isTodayCell ? 'bg-indigo-50/60' : (isWeekend ? 'bg-gray-50/50' : 'bg-white')}">
-                <div class="text-xs leading-none mb-1 tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : 'text-gray-800'}">${dayNum}</div>
+              <td class="border border-gray-900 p-1.5 h-[112px] align-top ${cellBgClass}" ${cellTooltip ? `title="${escapeHtml(cellTooltip)}"` : ''}>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : 'text-gray-800'}">${dayNum}</span>
+                  ${statusCornerHtml}
+                </div>
                 <div class="text-center space-y-1 px-0.5">${lines.join('')}</div>
               </td>
             `);
@@ -2559,7 +2655,7 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
                 <h1 class="page-title">月報表</h1>
-                <p class="muted-text mt-0.5">${isLeaveScheduleMode ? '檢視全體成員休假行事曆（全年 12 個月同頁顯示，支援滾輪與 PageUp／PageDown）。' : '全年 12 個月同頁顯示，可使用滾輪、PageUp／PageDown 或點選月份按鈕快速移動。'}</p>
+                <p class="muted-text mt-0.5">${isLeaveScheduleMode ? '檢視全體成員休假行事曆（淺橘色為尚未審核；本人草稿／退回紀錄可直接點擊編輯）。' : '全年 12 個月同頁顯示，支援滾輪與 PageUp／PageDown（淺橘色為尚未審核；本人草稿／退回項目可直接點擊編輯）。'}</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
                 <select onchange="window.app.setMonthlyReportUser(this.value)"
@@ -2577,25 +2673,36 @@
                   <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
                   <button type="button" onclick="window.app.shiftMonthlyReportYear(1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">▶</button>
                 </div>
+                <button type="button" onclick="window.app.exportMonthlyReportExcel()"
+                  class="px-3.5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                  <span>匯出月報表</span>
+                </button>
               </div>
             </div>
 
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-xs text-gray-500 mr-1">快速跳至月份：</span>
-              ${Array.from({ length: 12 }, (_, idx) => {
-                const m = idx + 1;
-                const isCur = (year === todayYear && m === todayMonth);
-                return `
-                  <button type="button" onclick="window.app.scrollToMonthlyMonth(${m})"
-                    class="px-2.5 py-1 rounded-md text-xs font-semibold transition ${
-                      isCur
-                        ? 'bg-[#4F46E5] text-white shadow-xs'
-                        : 'bg-white border border-gray-300 text-gray-700 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
-                    }">
-                    ${m}月
-                  </button>
-                `;
-              }).join('')}
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs text-gray-500 mr-1">快速跳至月份：</span>
+                ${Array.from({ length: 12 }, (_, idx) => {
+                  const m = idx + 1;
+                  const isCur = (year === todayYear && m === todayMonth);
+                  return `
+                    <button type="button" onclick="window.app.scrollToMonthlyMonth(${m})"
+                      class="px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                        isCur
+                          ? 'bg-[#4F46E5] text-white shadow-xs'
+                          : 'bg-white border border-gray-300 text-gray-700 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
+                      }">
+                      ${m}月
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <span class="inline-flex items-center gap-1.5 text-xs text-orange-800">
+                <span class="inline-block w-3.5 h-3.5 rounded bg-orange-100 border border-orange-300"></span>
+                淺橘色：尚未審核（本人草稿／退回項目可點擊編輯）
+              </span>
             </div>
           </div>
 
@@ -2608,8 +2715,9 @@
 
     // ==================== 頁面 3：審核管理（主管） ====================
     function getFilteredApprovalHistory() {
+      const includeHidden = isSuperManager() && state.showHiddenRejected;
       return state.dailySubmissions
-        .filter(s => (s.status === 'approved' || s.status === 'rejected') && !s.hiddenFromHistory)
+        .filter(s => (s.status === 'approved' || s.status === 'rejected') && (!s.hiddenFromHistory || (includeHidden && s.status === 'rejected')))
         .filter(s => state.approvalFilterUserId === 'all' || s.userId === state.approvalFilterUserId)
         .filter(s => !state.approvalFilterDate || s.workDate === state.approvalFilterDate)
         .filter(s => !state.approvalFilterMonth || String(s.workDate || '').startsWith(state.approvalFilterMonth))
@@ -2618,6 +2726,7 @@
 
     function renderApprovalsPage() {
       const isHistory = state.approvalTab === 'history';
+      const superMgr = isSuperManager();
       const subs = isHistory
         ? getFilteredApprovalHistory()
         : state.dailySubmissions
@@ -2631,7 +2740,7 @@
         <div class="space-y-6">
           <div>
             <h1 class="page-title">審核管理</h1>
-            <p class="muted-text mt-1">檢視成員每日工時與休假明細，核准或退回日報（退回時原因為選填）。</p>
+            <p class="muted-text mt-1">檢視成員每日工時與休假明細（含代理人），核准或退回日報（退回時原因為選填）。</p>
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 pb-3">
@@ -2703,11 +2812,18 @@
                   class="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium">
                   清除篩選
                 </button>
+                ${superMgr ? `
+                  <label class="inline-flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5 cursor-pointer select-none">
+                    <input type="checkbox" ${state.showHiddenRejected ? 'checked' : ''} onchange="window.app.toggleShowHiddenRejected(this.checked)"
+                      class="rounded border-gray-300 text-red-600 focus:ring-red-500" />
+                    <span>顯示已隱藏之「已退回」紀錄</span>
+                  </label>
+                ` : ''}
                 <span class="text-xs text-gray-400 ml-auto">共 ${subs.length} 筆符合紀錄</span>
               </div>
               ${state.approvalDeleteMode ? `
                 <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                  <strong>刪除並退回模式：</strong>請勾選下方欲刪除並退回的審核紀錄。執行後將從審核紀錄移除並退回給該成員，同時連動處理相對應之工時明細、加班統計、月報表與休假資料（成員切換頁面時將收到退回提醒）。
+                  <strong>刪除並退回模式：</strong>請勾選下方欲刪除並退回的審核紀錄。執行後將從審核紀錄移除並退回給該成員，同時連動處理相對應之工時明細、加班統計、月報表與休假資料。
                 </div>
               ` : ''}
             </div>
@@ -2728,6 +2844,7 @@
                 const hasFull = dayEntries.some(isFullDayLeave);
                 const expanded = state.expandedApprovalIds.has(s.id);
                 const isChecked = state.selectedApprovalDeleteIds.has(s.id);
+                const isLockedSub = s.status === 'submitted' || s.status === 'approved';
 
                 return `
                   <div class="card overflow-hidden ${isHistory && state.approvalDeleteMode && isChecked ? 'ring-2 ring-red-400 border-red-300' : ''}">
@@ -2744,6 +2861,7 @@
                             <span class="text-sm font-bold text-gray-900">${escapeHtml(uName)}</span>
                             <span class="text-xs text-gray-500 tabular-nums">${escapeHtml(s.workDate)}（${getWeekdayLabel(s.workDate)}）</span>
                             ${getStatusBadgeHtml(s.status)}
+                            ${s.hiddenFromHistory ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500">原已隱藏</span>' : ''}
                           </div>
                           <div class="text-xs text-gray-500 mt-0.5">
                             ${hasFull ? '整天休假' : `工作合計 ${formatHoursShort(workH)}`} · 共 ${dayEntries.length} 筆明細
@@ -2763,6 +2881,18 @@
                             退回
                           </button>
                         ` : ''}
+                        ${superMgr && isLockedSub ? `
+                          <button type="button" onclick="window.app.unlockDailySubmission('${s.userId}', '${s.workDate}')"
+                            class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition">
+                            解除鎖定
+                          </button>
+                        ` : ''}
+                        ${superMgr && s.status === 'rejected' ? `
+                          <button type="button" onclick="window.app.removeRejectedSubmission('${s.id}')"
+                            class="px-3 py-1.5 rounded-lg border border-red-300 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold transition">
+                            移除退回紀錄
+                          </button>
+                        ` : ''}
                       </div>
                     </div>
                     ${expanded ? `
@@ -2770,14 +2900,18 @@
                         ${dayEntries.length === 0 ? '<div class="px-5 py-4 text-xs text-gray-400">無明細紀錄</div>' : dayEntries.map(e => {
                           const leave = isLeaveEntry(e);
                           const full = isFullDayLeave(e);
+                          const leaveInfo = leave ? getLeaveInfo(e) : null;
                           const p = leave ? null : getProjectById(e.projectId);
                           const note = getEntryNote(e);
+                          const proxyName = leave ? getLeaveProxyDisplayName(e) : '';
                           return `
                             <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
                               <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
                                 <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${leave ? '#64748B' : escapeHtml(p?.color || '#9CA3AF')}"></span>
-                                <span class="font-medium text-gray-900 break-words">${leave ? '休假' : escapeHtml(p?.name || '已刪除專案')}</span>
-                                ${leave && !full && e.leaveStartTime ? `<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">${escapeHtml(e.leaveStartTime)}–${escapeHtml(e.leaveEndTime)}</span>` : ''}
+                                <span class="font-medium text-gray-900 break-words">${leave ? escapeHtml(leaveInfo?.leaveType || '休假') : escapeHtml(p?.name || '已刪除專案')}</span>
+                                ${leave && full ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">整天</span>' : ''}
+                                ${leave && !full && leaveInfo && leaveInfo.timeRange ? `<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">${escapeHtml(leaveInfo.timeRange)}</span>` : ''}
+                                ${proxyName ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">代理人：${escapeHtml(proxyName)}</span>` : ''}
                                 <span class="text-xs text-gray-500">${note ? escapeHtml(note) : '無備註'}</span>
                               </div>
                               <span class="font-bold text-gray-800 tabular-nums shrink-0">${full ? '整天休假' : formatHoursShort(getEntryHours(e))}</span>
@@ -4361,7 +4495,7 @@
       if (s.includes('病假')) return 15; // O
       if (s.includes('特休')) return 16; // P
       if (s.includes('出差')) return 17; // Q
-      if (s.includes('曠職')) return 18; // R
+      if (s.includes('')) return 18; // R
       if (s.includes('產假')) return 19; // S
       if (s.includes('喪假')) return 20; // T
       return 21; // U 其他(9)
@@ -4488,7 +4622,7 @@
           1: '部門1', 2: '名稱', 3: '日期',
           10: '上班', 11: '下班', 12: '加班',
           13: '公假(1)', 14: '事假(2)', 15: '病假(3)', 16: '特休(4)',
-          17: '出差(5)', 18: '曠職(6)', 19: '產假(7)', 20: '喪假(8)', 21: '其他(9)',
+          17: '出差(5)', 19: '產假(7)', 20: '喪假(8)', 21: '其他(9)',
           22: '其他備註'
         };
         Object.entries(headers).forEach(([colIdx, text]) => {
@@ -4672,6 +4806,176 @@
       showToast(`已匯出月加班統計 Excel（共 ${targetUsers.length} 位成員分頁）`, 'success');
     }
 
+    // 匯出月報表 Excel（1月～12月共 12 張工作表，保留週一～週日月曆格式，未審核自動以淺橘色底色標示）
+    async function exportMonthlyReportExcel() {
+      if (typeof ExcelJS === 'undefined') {
+        showToast('ExcelJS 函式庫尚未載入完成，請稍後再試。', 'error');
+        return;
+      }
+      const year = state.monthlyReportYear || Number(getTodayStr().slice(0, 4));
+      const mgr = isManager();
+      const isLeaveScheduleMode = state.monthlyReportUserId === LEAVE_SCHEDULE_KEY;
+      const targetUid = (!isLeaveScheduleMode && mgr && state.monthlyReportUserId && getUserById(state.monthlyReportUserId))
+        ? state.monthlyReportUserId
+        : state.authUser.uid;
+      const targetUser = getUserById(targetUid) || state.profile;
+      const targetLabel = isLeaveScheduleMode ? '全體成員休假表' : getUserDisplayName(targetUser);
+      const MONTH_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+
+      const byDateMap = new Map();
+      const yearEntries = isLeaveScheduleMode
+        ? state.timeEntries.filter(e => isLeaveEntry(e) && String(e.workDate || '').startsWith(`${year}-`))
+        : state.timeEntries.filter(e => e.userId === targetUid && String(e.workDate || '').startsWith(`${year}-`));
+
+      yearEntries.forEach(e => {
+        if (!byDateMap.has(e.workDate)) byDateMap.set(e.workDate, []);
+        byDateMap.get(e.workDate).push(e);
+      });
+
+      const wb = new ExcelJS.Workbook();
+      const thinBlack = {
+        top: { style: 'thin', color: { argb: 'FF111827' } },
+        left: { style: 'thin', color: { argb: 'FF111827' } },
+        bottom: { style: 'thin', color: { argb: 'FF111827' } },
+        right: { style: 'thin', color: { argb: 'FF111827' } },
+      };
+      const unapprovedFill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFFEDD5' },
+      };
+      const weekendFill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFF9FAFB' },
+      };
+
+      for (let mIdx = 0; mIdx < 12; mIdx++) {
+        const mNum = mIdx + 1;
+        const ws = wb.addWorksheet(`${mNum}月`);
+        ws.columns = [
+          { width: 6 },
+          { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 22 }, { width: 18 }, { width: 18 },
+        ];
+
+        // 第 1 列：標題列
+        ws.mergeCells('A1:H1');
+        const titleCell = ws.getCell('A1');
+        titleCell.value = `${year} 年 ${mNum} 月 — ${targetLabel}（淺橘色為尚未審核）`;
+        titleCell.font = { name: '微軟正黑體', size: 12, bold: true };
+        titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
+        ws.getRow(1).height = 24;
+
+        // 第 2 列：星期表頭
+        const hdrRow = ws.getRow(2);
+        hdrRow.height = 22;
+        ['月份', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'].forEach((txt, idx) => {
+          const c = hdrRow.getCell(idx + 1);
+          c.value = txt;
+          c.font = { name: '微軟正黑體', size: 10, bold: true };
+          c.alignment = { horizontal: 'center', vertical: 'middle' };
+          c.border = thinBlack;
+          if (idx >= 6) c.fill = weekendFill;
+        });
+
+        const lastDay = new Date(year, mNum, 0).getDate();
+        const firstWd = new Date(year, mIdx, 1).getDay();
+        const leadBlanks = firstWd === 0 ? 6 : firstWd - 1;
+        const totalWeeks = Math.ceil((leadBlanks + lastDay) / 7);
+
+        for (let w = 0; w < totalWeeks; w++) {
+          const rowNum = 3 + w;
+          const row = ws.getRow(rowNum);
+          row.height = 78;
+
+          for (let j = 0; j < 7; j++) {
+            const colIdx = j + 2;
+            const cell = row.getCell(colIdx);
+            cell.border = thinBlack;
+            cell.font = { name: '微軟正黑體', size: 9.5 };
+            cell.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+
+            const dayNum = (w * 7 + j) - leadBlanks + 1;
+            if (dayNum < 1 || dayNum > lastDay) {
+              cell.fill = weekendFill;
+              continue;
+            }
+
+            const dateStr = `${year}-${pad2(mNum)}-${pad2(dayNum)}`;
+            const dayEnts = byDateMap.get(dateStr) || [];
+            const textLines = [String(dayNum)];
+            let unapproved = false;
+
+            if (isLeaveScheduleMode) {
+              const sortedLeaves = [...dayEnts].sort((a, b) =>
+                getUserDisplayName(getUserById(a.userId)).localeCompare(getUserDisplayName(getUserById(b.userId)), 'zh-Hant')
+              );
+              sortedLeaves.forEach(e => {
+                const uName = getUserDisplayName(getUserById(e.userId));
+                const info = getLeaveInfo(e);
+                if (!info) return;
+                if (getDayStatus(e.userId, dateStr) !== 'approved') unapproved = true;
+                const typeLabel = info.leaveType || '其他';
+                const leaveLabel = info.isFullDay
+                  ? typeLabel
+                  : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
+                const proxyStr = info.proxyName ? ` (代:${info.proxyName})` : '';
+                textLines.push(`${uName} ${leaveLabel}${proxyStr}`);
+              });
+            } else {
+              if (dayEnts.length > 0 && getDayStatus(targetUid, dateStr) !== 'approved') {
+                unapproved = true;
+              }
+              const workItems = new Map();
+              const leaveItems = [];
+              dayEnts.forEach(e => {
+                if (isLeaveEntry(e)) {
+                  const info = getLeaveInfo(e);
+                  if (info) leaveItems.push(info);
+                } else {
+                  const proj = getProjectById(e.projectId);
+                  const projName = proj ? proj.name : '（已刪除專案）';
+                  const note = getEntryNote(e);
+                  const displayLabel = (isNoteOverrideProjectName(projName) && note) ? note : projName;
+                  const hrs = getEntryHours(e);
+                  workItems.set(displayLabel, Math.round(((workItems.get(displayLabel) || 0) + hrs) * 100) / 100);
+                }
+              });
+              workItems.forEach((hrs, label) => {
+                textLines.push(`${label}-${formatNumClean(hrs)}H`);
+              });
+              leaveItems.forEach(info => {
+                const typeLabel = info.leaveType || '其他';
+                const leaveText = info.isFullDay
+                  ? typeLabel
+                  : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
+                const proxyStr = info.proxyName ? ` (代:${info.proxyName})` : '';
+                textLines.push(`${leaveText}${proxyStr}`);
+              });
+            }
+
+            cell.value = textLines.join('\n');
+            if (unapproved) {
+              cell.fill = unapprovedFill;
+            } else if (j >= 5) {
+              cell.fill = weekendFill;
+            }
+          }
+        }
+
+        // 左側合併直書月份欄
+        const lastWeekRow = 2 + totalWeeks;
+        ws.mergeCells(`A3:A${lastWeekRow}`);
+        const mCell = ws.getCell('A3');
+        mCell.value = MONTH_ZH[mIdx].split('').join('\n');
+        mCell.font = { name: '微軟正黑體', size: 11, bold: true };
+        mCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        mCell.border = thinBlack;
+      }
+
+      await downloadWorkbook(wb, `月報表_${year}_${targetLabel}.xlsx`);
+      showToast(`已匯出 ${year} 年月報表 Excel`, 'success');
+    } 
     // ==================== 對外操作介面 window.app ====================
     window.app = {
       switchAuthTab(tab) {
@@ -4814,11 +5118,33 @@
       openEditEntry(entryId) {
         const entry = state.timeEntries.find(e => e.id === entryId);
         if (!entry) return;
+        if (entry.userId !== state.authUser.uid) {
+          showToast('僅能編輯自己的工時或休假紀錄。', 'warning');
+          return;
+        }
         if (isDateLocked(state.authUser.uid, entry.workDate)) {
           showToast(`${entry.workDate} 日報已鎖定，無法編輯。`, 'warning');
           return;
         }
         openEntryModal({ editEntry: entry });
+      },
+      openMonthlyEntry(entryId, workDate) {
+        const entry = state.timeEntries.find(e => e.id === entryId);
+        if (!entry || entry.userId !== state.authUser.uid) return;
+        const st = getDayStatus(state.authUser.uid, workDate || entry.workDate);
+        if (st === 'approved') return;
+        if (st === 'submitted') {
+          showToast(`${entry.workDate} 日報已送出「待審核」（鎖定中），需待主管退回或解除鎖定後方可編輯。`, 'warning');
+          return;
+        }
+        openEntryModal({ editEntry: entry });
+      },
+      goToMonthlyDate(workDate) {
+        if (!workDate) return;
+        state.activePage = 'daily';
+        state.selectedDate = workDate;
+        this.toggleMobileMenu(false);
+        renderApp();
       },
 
       async deleteEntry(entryId) {
@@ -5158,6 +5484,54 @@
           showToast('已退回該筆日報', 'info');
         } catch (err) {
           showToast('退回失敗：' + err.message, 'error');
+        }
+      },
+      exportMonthlyReportExcel,
+      toggleShowHiddenRejected(checked) {
+        if (!isSuperManager()) return;
+        state.showHiddenRejected = Boolean(checked);
+        renderApp();
+      },
+      async removeRejectedSubmission(subId) {
+        if (!isSuperManager()) {
+          showToast('您沒有移除退回紀錄的權限。', 'warning');
+          return;
+        }
+        const sub = state.dailySubmissions.find(s => s.id === subId);
+        if (!sub) return;
+        const uName = getUserDisplayName(getUserById(sub.userId));
+        const { confirmed } = await showConfirmDialog({
+          title: '移除已退回紀錄確認',
+          message: `確定要永久移除「${uName}」於 ${sub.workDate} 的已退回紀錄嗎？\n（移除後將消除重複退回紀錄與退回提醒，並恢復該日為草稿狀態，原工時明細仍會保留）`,
+          confirmText: '確定移除',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await deleteDoc(docRef('dailySubmissions', subId));
+          showToast(`已移除 ${uName}（${sub.workDate}）的已退回紀錄`, 'success');
+        } catch (err) {
+          showToast('移除失敗：' + err.message, 'error');
+        }
+      },
+      async unlockDailySubmission(userId, workDate) {
+        if (!isSuperManager()) {
+          showToast('您沒有解除日報鎖定的權限。', 'warning');
+          return;
+        }
+        const uName = getUserDisplayName(getUserById(userId));
+        const { confirmed } = await showConfirmDialog({
+          title: '解除日報鎖定確認',
+          message: `確定要解除「${uName}」於 ${workDate} 的日報鎖定狀態嗎？\n（解鎖後該日期將恢復為草稿狀態，可重新新增、編輯或刪除工時與休假明細）`,
+          confirmText: '確定解除鎖定',
+        });
+        if (!confirmed) return;
+        const subId = `${userId}_${workDate}`;
+        try {
+          await deleteDoc(docRef('dailySubmissions', subId));
+          showToast(`已解除 ${uName}（${workDate}）的日報鎖定，現可編輯`, 'success');
+        } catch (err) {
+          showToast('解除鎖定失敗：' + err.message, 'error');
         }
       },
 

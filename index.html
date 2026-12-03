@@ -728,6 +728,13 @@
       appId: "1:472507336970:web:5a6315eaf31721a7f112f3",
       measurementId: "G-KCE4M36YWY"
     };
+    document.addEventListener('click', (ev) => {
+      const inp = document.getElementById('reportChartProjectInput');
+      const dd = document.getElementById('reportChartProjectDropdown');
+      if (inp && dd && !inp.contains(ev.target) && !dd.contains(ev.target)) {
+        dd.classList.add('hidden');
+      }
+    });
 
     const isPreviewEnv = typeof __firebase_config !== 'undefined' && Boolean(__firebase_config);
 
@@ -813,6 +820,11 @@
       reportWeekStart: '',
       reportMonth: '',
       reportSubTab: 'project',
+      reportSearch: '',
+      reportCategory: 'all',
+      reportChartProjectId: '',
+      reportChartProjectQuery: '',
+      reportChartYear: new Date().getFullYear(),
       overtimeMonth: '',
       overtimeFilterUserId: 'all', 
       overtimeOnlyAnomalies: false,
@@ -2000,25 +2012,29 @@
       `;
     }
 
-    // 共用明細列
+    // 共用明細列（已修正休假時間重複顯示）
     function renderEntryRowHtml(e, locked, showDate = true) {
       const leave = isLeaveEntry(e);
       const fullLeave = isFullDayLeave(e);
+      const leaveInfo = leave ? getLeaveInfo(e) : null;
       const proj = leave ? null : getProjectById(e.projectId);
       const dotColor = leave ? '#64748B' : (proj ? proj.color : '#9CA3AF');
       const labelName = leave ? '休假' : (proj ? proj.name : '（已刪除專案）');
       const note = getEntryNote(e);
       const hours = getEntryHours(e);
       const mins = getEntryMinutes(e);
+
       const leaveTimeBadge = leave
         ? (fullLeave
-            ? '<span class="ml-1 px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[11px] font-semibold">整天</span>'
-            : (e.leaveStartTime && e.leaveEndTime
-                ? `<span class="ml-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold tabular-nums">${escapeHtml(e.leaveStartTime)}–${escapeHtml(e.leaveEndTime)}</span>`
+            ? '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[11px] font-semibold">整天</span>'
+            : (leaveInfo && leaveInfo.timeRange
+                ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold tabular-nums">${escapeHtml(leaveInfo.timeRange)}</span>`
                 : ''))
         : '';
-        const leaveProxyName = leave ? getLeaveProxyDisplayName(e) : '';
-      const leaveProxyBadge = leaveProxyName ? `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium">代理人：${escapeHtml(leaveProxyName)}</span>` : '';
+      const leaveProxyName = leave ? getLeaveProxyDisplayName(e) : '';
+      const leaveProxyBadge = leaveProxyName
+        ? `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium">代理人：${escapeHtml(leaveProxyName)}</span>`
+        : '';
 
       return `
         <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70 transition">
@@ -2028,7 +2044,6 @@
               <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(dotColor)}"></span>
               <span class="break-words">${escapeHtml(labelName)}</span>
             </span>
-            ${leaveTimeBadge}
             ${leaveTimeBadge}
             ${leaveProxyBadge}
             <span class="text-sm ${note ? 'text-gray-600' : 'text-gray-400'} break-words">${note ? escapeHtml(note) : '無備註'}</span>
@@ -2242,7 +2257,7 @@
                 <select onchange="window.app.setOverviewViewUser(this.value)"
                   class="px-3 py-2 rounded-lg border border-indigo-300 bg-white text-xs font-semibold text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30">
                   ${state.users.map(u => `
-                    <option value="${u.id}" ${u.id === targetUid ? 'selected' : ''}>檢視：${escapeHtml(getUserDisplayName(u))}${u.id === myUid ? '（本人）' : ''}</option>
+                    <option value="${u.id}" ${u.id === targetUid ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}${u.id === myUid ? '（本人）' : ''}</option>
                   `).join('')}
                 </select>
               ` : ''}
@@ -2443,15 +2458,19 @@
                 );
               });
             } else {
-              // 個人月報表模式（主管檢視自己或成員）
+              // 個人月報表模式（本人或主管檢視成員，部分休假顯示休假(起訖時間)）
               const workItems = new Map();
               let hasFullLeave = false;
-              let partialLeaveHours = 0;
+              const partialLeaves = [];
 
               dayEnts.forEach(e => {
                 if (isLeaveEntry(e)) {
-                  if (isFullDayLeave(e)) hasFullLeave = true;
-                  else partialLeaveHours = Math.round((partialLeaveHours + getEntryHours(e)) * 100) / 100;
+                  const info = getLeaveInfo(e);
+                  if (info && info.isFullDay) {
+                    hasFullLeave = true;
+                  } else if (info) {
+                    partialLeaves.push(info);
+                  }
                 } else {
                   const proj = getProjectById(e.projectId);
                   const projName = proj ? proj.name : '（已刪除專案）';
@@ -2470,9 +2489,12 @@
               if (hasFullLeave) {
                 lines.push(`<div class="text-[13px] leading-snug font-semibold mt-1" style="color:#C55A11;">休假</div>`);
               }
-              if (partialLeaveHours > 0) {
-                lines.push(`<div class="text-[12px] leading-snug font-semibold tabular-nums" style="color:#C55A11;">休假-${formatNumClean(partialLeaveHours)}H</div>`);
-              }
+              partialLeaves.forEach(info => {
+                const leaveText = info.timeRange
+                  ? `休假(${info.timeRange})`
+                  : `休假(${formatNumClean(info.hours)}H)`;
+                lines.push(`<div class="text-[12px] leading-snug font-semibold tabular-nums" style="color:#C55A11;">${escapeHtml(leaveText)}</div>`);
+              });
             }
 
             cells.push(`
@@ -2776,6 +2798,231 @@
       return { start, end, label: state.reportMonth };
     }
 
+    function getReportChartCandidates(kwRaw = '') {
+      const cat = state.reportCategory || 'all';
+      const kw = String(kwRaw || '').trim().toLowerCase();
+      return state.projects.filter(p => {
+        const catOk = cat === 'all' || isSharedAllCategoryProject(p) || getProjectCategory(p) === cat;
+        const kwOk = !kw || (p.name || '').toLowerCase().includes(kw);
+        return catOk && kwOk;
+      });
+    }
+
+    function renderReportChartSection() {
+      const year = state.reportChartYear || Number(getTodayStr().slice(0, 4));
+      const selectedProj = state.reportChartProjectId ? getProjectById(state.reportChartProjectId) : null;
+      const inputVal = state.reportChartProjectQuery !== ''
+        ? state.reportChartProjectQuery
+        : (selectedProj ? selectedProj.name : '');
+      const candidates = getReportChartCandidates('');
+
+      let chartBodyHtml = '';
+      if (!selectedProj) {
+        chartBodyHtml = `
+          <div class="py-10 text-center space-y-4">
+            <div class="text-sm font-semibold text-gray-700">請於上方點選或輸入關鍵字選擇專案，即可檢視該專案 ${year} 年度各月工時直條圖</div>
+            ${candidates.length > 0 ? `
+              <div class="max-w-3xl mx-auto">
+                <div class="text-xs text-gray-400 mb-2">快速選擇目前分類專案：</div>
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                  ${candidates.slice(0, 12).map(p => `
+                    <button type="button" onclick="window.app.selectReportChartProject('${p.id}')"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 hover:bg-[#EEF2FF] hover:text-[#4F46E5] text-xs font-medium text-gray-700 transition">
+                      <span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(p.color || '#4F46E5')}"></span>
+                      <span class="max-w-[220px] truncate">${escapeHtml(p.name)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : '<div class="text-xs text-gray-400">目前分類下尚無專案</div>'}
+          </div>
+        `;
+      } else {
+        const yearEntries = state.timeEntries.filter(
+          e => !isLeaveEntry(e) && e.projectId === selectedProj.id && String(e.workDate || '').startsWith(`${year}-`)
+        );
+        const monthlyHours = Array(12).fill(0);
+        const monthlyMembers = Array.from({ length: 12 }, () => new Map());
+
+        yearEntries.forEach(e => {
+          const mIdx = Number(String(e.workDate).slice(5, 7)) - 1;
+          if (mIdx >= 0 && mIdx < 12) {
+            const h = getEntryHours(e);
+            monthlyHours[mIdx] = Math.round((monthlyHours[mIdx] + h) * 100) / 100;
+            const uName = getUserDisplayName(getUserById(e.userId));
+            monthlyMembers[mIdx].set(uName, Math.round(((monthlyMembers[mIdx].get(uName) || 0) + h) * 100) / 100);
+          }
+        });
+
+        const annualTotal = Math.round(monthlyHours.reduce((a, b) => a + b, 0) * 100) / 100;
+        const activeMonthCount = monthlyHours.filter(h => h > 0).length;
+        const maxMonthHours = Math.max(...monthlyHours, 0);
+        const peakMonthIdx = maxMonthHours > 0 ? monthlyHours.indexOf(maxMonthHours) : -1;
+        const barColor = selectedProj.color || '#4F46E5';
+
+        // 計算整齊的 Y 軸上限刻度
+        const rawMax = Math.max(maxMonthHours, 8);
+        const yStep = rawMax <= 10 ? 2 : rawMax <= 25 ? 5 : rawMax <= 60 ? 10 : rawMax <= 120 ? 20 : Math.ceil(rawMax / 5 / 10) * 10;
+        const yMax = Math.ceil(rawMax / yStep) * yStep;
+        const yTicks = [yMax, Math.round(yMax * 0.75 * 10) / 10, Math.round(yMax * 0.5 * 10) / 10, Math.round(yMax * 0.25 * 10) / 10, 0];
+
+        const barsHtml = monthlyHours.map((h, i) => {
+          const heightPct = yMax > 0 ? Math.min(100, (h / yMax) * 100) : 0;
+          const mDetails = Array.from(monthlyMembers[i].entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([nm, mh]) => `${nm} ${formatNumClean(mh)}h`)
+            .join('、');
+          const tooltipText = h > 0 ? `${year}年${i + 1}月：${formatNumClean(h)}h（${mDetails}）` : `${year}年${i + 1}月：0h`;
+
+          return `
+            <div class="flex-1 flex flex-col items-center h-full justify-end group relative min-w-[38px]" title="${escapeHtml(tooltipText)}">
+              <div class="text-[11px] font-bold tabular-nums mb-1 ${h > 0 ? 'text-gray-800' : 'text-gray-300'}">
+                ${h > 0 ? `${formatNumClean(h)}h` : '0'}
+              </div>
+              <div class="w-full max-w-[38px] flex-1 flex items-end justify-center">
+                <div class="w-full rounded-t-md transition-all duration-300 ${h > 0 ? 'group-hover:opacity-85 shadow-xs' : 'bg-gray-100'}"
+                  style="height:${h > 0 ? Math.max(4, heightPct) : 2}%; ${h > 0 ? `background:${escapeHtml(barColor)};` : ''}">
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const monthLabelsHtml = monthlyHours.map((_, i) => `
+          <div class="flex-1 text-center text-xs font-medium text-gray-600 min-w-[38px]">${i + 1}月</div>
+        `).join('');
+
+        const activeRowsHtml = monthlyHours
+          .map((h, i) => ({ month: i + 1, hours: h, members: monthlyMembers[i] }))
+          .filter(x => x.hours > 0);
+
+        chartBodyHtml = `
+          <div class="space-y-5">
+            <!-- 專案年度摘要卡 -->
+            <div class="p-4 rounded-[10px] bg-gray-50/80 border border-gray-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${escapeHtml(barColor)}"></span>
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-gray-900 break-words">${escapeHtml(selectedProj.name)}</div>
+                  <div class="text-xs text-gray-500 mt-0.5">${year} 年度各月工時統整（類型：${isSharedAllCategoryProject(selectedProj) ? '各類型共用' : escapeHtml(getProjectCategory(selectedProj))}）</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 flex-wrap text-xs shrink-0">
+                <div class="px-3 py-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE]">
+                  <span class="text-[#4F46E5]">年度總工時：</span>
+                  <strong class="text-sm text-[#4F46E5] tabular-nums">${formatHoursShort(annualTotal)}</strong>
+                </div>
+                <div class="px-3 py-1.5 rounded-lg bg-white border border-gray-200">
+                  <span class="text-gray-500">投入月份：</span>
+                  <strong class="text-gray-900 tabular-nums">${activeMonthCount} 個月</strong>
+                </div>
+                ${peakMonthIdx >= 0 ? `
+                  <div class="px-3 py-1.5 rounded-lg bg-white border border-gray-200">
+                    <span class="text-gray-500">最高月份：</span>
+                    <strong class="text-gray-900 tabular-nums">${peakMonthIdx + 1}月 (${formatHoursShort(maxMonthHours)})</strong>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- 1~12 月垂直直條圖 -->
+            <div class="overflow-x-auto pb-2">
+              <div class="min-w-[600px] pt-2">
+                <div class="flex items-stretch gap-3">
+                  <!-- Y 軸刻度 -->
+                  <div class="w-11 shrink-0 flex flex-col justify-between text-right text-[11px] text-gray-400 tabular-nums pb-0.5 pt-4 h-[250px]">
+                    ${yTicks.map(t => `<span>${formatNumClean(t)}h</span>`).join('')}
+                  </div>
+                  <!-- 直條繪圖區 -->
+                  <div class="flex-1 relative h-[250px] border-l border-b border-gray-300 px-2 pt-4">
+                    <div class="absolute inset-x-0 top-4 bottom-0 flex flex-col justify-between pointer-events-none">
+                      <div class="border-t border-dashed border-gray-200 w-full"></div>
+                      <div class="border-t border-dashed border-gray-200 w-full"></div>
+                      <div class="border-t border-dashed border-gray-200 w-full"></div>
+                      <div class="border-t border-dashed border-gray-200 w-full"></div>
+                      <div></div>
+                    </div>
+                    <div class="relative z-10 h-full flex items-end gap-2">
+                      ${barsHtml}
+                    </div>
+                  </div>
+                </div>
+                <!-- X 軸月份標籤 -->
+                <div class="flex items-center gap-3 mt-2">
+                  <div class="w-11 shrink-0"></div>
+                  <div class="flex-1 flex items-center gap-2 px-2">
+                    ${monthLabelsHtml}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 各月工時與參與成員明細表 -->
+            ${activeRowsHtml.length === 0 ? `
+              <div class="py-6 text-center text-xs text-gray-400 border-t border-gray-100">此專案於 ${year} 年尚無工時紀錄</div>
+            ` : `
+              <div class="border border-gray-200 rounded-lg overflow-hidden">
+                <table class="w-full text-xs">
+                  <thead class="bg-gray-50 border-b border-gray-200 text-gray-600">
+                    <tr>
+                      <th class="px-4 py-2 text-left font-semibold w-24">月份</th>
+                      <th class="px-4 py-2 text-right font-semibold w-28">當月合計</th>
+                      <th class="px-4 py-2 text-left font-semibold">成員工時明細</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-100">
+                    ${activeRowsHtml.map(r => `
+                      <tr class="hover:bg-gray-50/60">
+                        <td class="px-4 py-2 font-semibold text-gray-800 tabular-nums">${year} 年 ${r.month} 月</td>
+                        <td class="px-4 py-2 text-right font-bold text-[#4F46E5] tabular-nums">${formatHoursShort(r.hours)}</td>
+                        <td class="px-4 py-2 text-gray-600">
+                          ${Array.from(r.members.entries())
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([nm, mh]) => `<span class="inline-block mr-3">${escapeHtml(nm)}：<strong class="text-gray-800 tabular-nums">${formatNumClean(mh)}h</strong></span>`)
+                            .join('')}
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-5">
+          <!-- 圖表控制列：專案搜尋輸入/點選 ＋ 年度切換 -->
+          <div class="flex flex-col md:flex-row md:items-center gap-3">
+            <div class="relative flex-1 min-w-[240px]">
+              <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+              </svg>
+              <input type="text" id="reportChartProjectInput" autocomplete="off"
+                value="${escapeHtml(inputVal)}"
+                onfocus="window.app.openReportChartProjectDropdown(true)"
+                onclick="window.app.openReportChartProjectDropdown(true)"
+                oninput="window.app.onReportChartProjectInput(this.value)"
+                placeholder="點選下拉清單或輸入關鍵字選擇專案..."
+                class="w-full pl-9 pr-8 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+              <button type="button" id="reportChartProjectClearBtn" onclick="window.app.clearReportChartProject()"
+                class="${(inputVal || selectedProj) ? '' : 'hidden'} absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-1" title="清除">✕</button>
+              <div id="reportChartProjectDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-30 max-h-60 overflow-y-auto py-1"></div>
+            </div>
+
+            <div class="inline-flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden shrink-0 self-start">
+              <button type="button" onclick="window.app.shiftReportChartYear(-1)" class="px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">◀</button>
+              <span class="px-3.5 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
+              <button type="button" onclick="window.app.shiftReportChartYear(1)" class="px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">▶</button>
+            </div>
+          </div>
+
+          ${chartBodyHtml}
+        </div>
+      `;
+    }
+
     function renderReportsPage() {
       const { start, end } = getReportDateRange();
       const entries = state.timeEntries
@@ -2784,14 +3031,26 @@
       const workEntries = entries.filter(e => !isLeaveEntry(e));
       const totalHours = workEntries.reduce((s, e) => s + getEntryHours(e), 0);
 
+      const activeCat = state.reportCategory || 'all';
+      const kw = (state.reportSearch || '').trim().toLowerCase();
+
       const byProjectMap = new Map();
       workEntries.forEach(e => {
         const pid = e.projectId || 'unknown';
         byProjectMap.set(pid, (byProjectMap.get(pid) || 0) + getEntryHours(e));
       });
-      const projectStats = Array.from(byProjectMap.entries())
-        .map(([pid, h]) => ({ project: getProjectById(pid), hours: h }))
+      const allProjectStats = Array.from(byProjectMap.entries())
+        .map(([pid, h]) => ({ pid, project: getProjectById(pid), hours: h }))
         .sort((a, b) => b.hours - a.hours);
+
+      const matchReportProjectItem = (item) => {
+        const p = item.project;
+        const pName = (p ? p.name : '已刪除專案').toLowerCase();
+        const catOk = activeCat === 'all' || (p && (isSharedAllCategoryProject(p) || getProjectCategory(p) === activeCat));
+        const kwOk = !kw || pName.includes(kw);
+        return catOk && kwOk;
+      };
+      const visibleProjectCount = allProjectStats.filter(matchReportProjectItem).length;
 
       const byMemberMap = new Map();
       workEntries.forEach(e => {
@@ -2813,12 +3072,14 @@
           `
           : `<input type="month" value="${state.reportMonth}" onchange="window.app.setReportPeriodVal(this.value)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white" />`;
 
+      const categoryButtons = [{ id: 'all', label: '全部' }, ...PROJECT_CATEGORIES.map(c => ({ id: c, label: c }))];
+
       return `
         <div class="space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="page-title">彙總與匯出</h1>
-              <p class="muted-text mt-1">可切換日報、週報或月報區間檢視統計，並匯出排版完成之 Excel 報表。</p>
+              <p class="muted-text mt-1">可切換日報、週報或月報區間檢視統計、檢視專案年度月份直條圖，並匯出排版完成之 Excel 報表。</p>
             </div>
             <button type="button" onclick="window.app.exportReportExcel()" class="px-4 py-2.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition flex items-center gap-2">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
@@ -2848,8 +3109,47 @@
             </div>
           </div>
 
+          <!-- 搜尋框 ＋ 四類型按鍵（全部／估價／查估／用地／其他）＋ 圖表快捷鍵 -->
+          <div class="card p-3.5 flex items-center gap-2.5 flex-wrap">
+            <span class="text-xs font-semibold text-gray-600 shrink-0">專案</span>
+            <div class="relative w-[180px] sm:w-[230px] shrink-0">
+              <svg class="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+              </svg>
+              <input type="text" id="reportProjectSearchInput" value="${escapeHtml(state.reportSearch || '')}"
+                oninput="window.app.filterReportProjects(this.value)"
+                placeholder="搜尋專案關鍵字..."
+                class="w-full pl-7 pr-6 py-1.5 text-xs font-normal text-gray-800 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+              <button type="button" id="reportProjectSearchClear" onclick="window.app.clearReportProjectSearch()"
+                class="${state.reportSearch ? '' : 'hidden'} absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-[11px] px-0.5" title="清除搜尋">✕</button>
+            </div>
+            <div class="inline-flex items-center gap-1.5 flex-wrap">
+              ${categoryButtons.map(c => `
+                <button type="button" onclick="window.app.setReportCategory('${c.id}')"
+                  class="px-3 py-1.5 rounded-md text-xs font-semibold border transition ${
+                    activeCat === c.id
+                      ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-xs'
+                      : 'bg-white text-gray-700 border-gray-300 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
+                  }">
+                  ${c.label}
+                </button>
+              `).join('')}
+            </div>
+            <button type="button" onclick="window.app.setReportSubTab('chart')"
+              class="ml-auto px-3.5 py-1.5 rounded-md text-xs font-semibold border transition flex items-center gap-1.5 ${
+                state.reportSubTab === 'chart'
+                  ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-xs'
+                  : 'bg-indigo-50 text-[#4F46E5] border-indigo-200 hover:bg-indigo-100'
+              }">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+              <span>圖表</span>
+            </button>
+          </div>
+
           <div class="card overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between">
+            <div class="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between flex-wrap gap-2">
               <div class="flex items-center gap-2">
                 <button type="button" onclick="window.app.setReportSubTab('project')"
                   class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.reportSubTab === 'project' ? 'bg-[#EEF2FF] text-[#4F46E5]' : 'text-gray-600 hover:bg-gray-100'}">
@@ -2859,53 +3159,70 @@
                   class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.reportSubTab === 'member' ? 'bg-[#EEF2FF] text-[#4F46E5]' : 'text-gray-600 hover:bg-gray-100'}">
                   依成員統計
                 </button>
+                <button type="button" onclick="window.app.setReportSubTab('chart')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.reportSubTab === 'chart' ? 'bg-[#EEF2FF] text-[#4F46E5]' : 'text-gray-600 hover:bg-gray-100'}">
+                  專案年度圖表
+                </button>
               </div>
-              <span class="text-xs text-gray-400 tabular-nums">${start} ～ ${end}</span>
+              <span class="text-xs text-gray-400 tabular-nums">${state.reportSubTab === 'chart' ? `${state.reportChartYear || Number(getTodayStr().slice(0, 4))} 年度月統整` : `${start} ～ ${end}`}</span>
             </div>
 
             <div class="p-5">
-              ${state.reportSubTab === 'project' ? (
-                projectStats.length === 0 ? '<div class="py-10 text-center text-sm text-gray-400">此期間尚無專案工時紀錄</div>' : `
-                  <div class="space-y-4">
-                    ${projectStats.map(item => {
-                      const pct = totalHours > 0 ? Math.round((item.hours / totalHours) * 100) : 0;
-                      const color = item.project?.color || '#4F46E5';
-                      return `
-                        <div>
-                          <div class="flex items-center justify-between text-sm mb-1.5 gap-3">
-                            <div class="flex items-center gap-2 min-w-0">
-                              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(color)}"></span>
-                              <span class="font-medium text-gray-900 break-words">${escapeHtml(item.project?.name || '已刪除專案')}</span>
+              ${state.reportSubTab === 'chart' ? renderReportChartSection() : (
+                state.reportSubTab === 'project' ? (
+                  allProjectStats.length === 0 ? '<div class="py-10 text-center text-sm text-gray-400">此期間尚無專案工時紀錄</div>' : `
+                    <div class="space-y-4">
+                      ${allProjectStats.map(item => {
+                        const pct = totalHours > 0 ? Math.round((item.hours / totalHours) * 100) : 0;
+                        const p = item.project;
+                        const color = p?.color || '#4F46E5';
+                        const pName = p?.name || '已刪除專案';
+                        const pCat = p ? getProjectCategory(p) : '估價';
+                        const isShared = p ? isSharedAllCategoryProject(p) : false;
+                        const matched = matchReportProjectItem(item);
+                        return `
+                          <div data-report-proj-row="1" data-project-name="${escapeHtml(pName.toLowerCase())}" data-project-cat="${escapeHtml(pCat)}" data-project-shared="${isShared ? '1' : '0'}"
+                            class="${matched ? '' : 'hidden'}">
+                            <div class="flex items-center justify-between text-sm mb-1.5 gap-3">
+                              <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(color)}"></span>
+                                <span class="font-medium text-gray-900 break-words">${escapeHtml(pName)}</span>
+                                ${p ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${isShared ? 'bg-slate-100 text-slate-600' : 'bg-indigo-50 text-[#4F46E5]'}">${isShared ? '共用' : escapeHtml(pCat)}</span>` : ''}
+                                ${p ? `<button type="button" onclick="window.app.openProjectAnnualChart('${p.id}')" class="text-[11px] text-[#4F46E5] hover:underline font-medium shrink-0">查看年度圖表 →</button>` : ''}
+                              </div>
+                              <span class="font-bold text-gray-800 tabular-nums shrink-0">${formatHoursShort(item.hours)} <span class="text-xs font-normal text-gray-400">(${pct}%)</span></span>
                             </div>
-                            <span class="font-bold text-gray-800 tabular-nums shrink-0">${formatHoursShort(item.hours)} <span class="text-xs font-normal text-gray-400">(${pct}%)</span></span>
+                            <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                              <div class="h-full rounded-full" style="width:${pct}%; background:${escapeHtml(color)}"></div>
+                            </div>
                           </div>
-                          <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                            <div class="h-full rounded-full" style="width:${pct}%; background:${escapeHtml(color)}"></div>
+                        `;
+                      }).join('')}
+                      <div id="reportProjectNoMatch" class="${visibleProjectCount > 0 ? 'hidden' : ''} py-8 text-center text-xs text-gray-400">
+                        查無符合此類型或關鍵字的專案工時紀錄
+                      </div>
+                    </div>
+                  `
+                ) : (
+                  memberStats.length === 0 ? '<div class="py-10 text-center text-sm text-gray-400">此期間尚無成員工時紀錄</div>' : `
+                    <div class="space-y-4">
+                      ${memberStats.map(item => {
+                        const pct = totalHours > 0 ? Math.round((item.hours / totalHours) * 100) : 0;
+                        return `
+                          <div>
+                            <div class="flex items-center justify-between text-sm mb-1.5">
+                              <span class="font-medium text-gray-900">${escapeHtml(getUserDisplayName(item.user))}</span>
+                              <span class="font-bold text-gray-800 tabular-nums">${formatHoursShort(item.hours)} <span class="text-xs font-normal text-gray-400">(${pct}%)</span></span>
+                            </div>
+                            <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                              <div class="h-full rounded-full bg-[#4F46E5]" style="width:${pct}%"></div>
+                            </div>
                           </div>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                `
-              ) : (
-                memberStats.length === 0 ? '<div class="py-10 text-center text-sm text-gray-400">此期間尚無成員工時紀錄</div>' : `
-                  <div class="space-y-4">
-                    ${memberStats.map(item => {
-                      const pct = totalHours > 0 ? Math.round((item.hours / totalHours) * 100) : 0;
-                      return `
-                        <div>
-                          <div class="flex items-center justify-between text-sm mb-1.5">
-                            <span class="font-medium text-gray-900">${escapeHtml(getUserDisplayName(item.user))}</span>
-                            <span class="font-bold text-gray-800 tabular-nums">${formatHoursShort(item.hours)} <span class="text-xs font-normal text-gray-400">(${pct}%)</span></span>
-                          </div>
-                          <div class="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                            <div class="h-full rounded-full bg-[#4F46E5]" style="width:${pct}%"></div>
-                          </div>
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                `
+                        `;
+                      }).join('')}
+                    </div>
+                  `
+                )
               )}
             </div>
           </div>
@@ -4522,38 +4839,79 @@
           return;
         }
         if (hasFullDayLeaveOnDate(uid, targetDate)) {
-          showToast('本日已登記整天休假，無法複製工時。', 'warning');
+          showToast('本日已登記整天休假，無法再複製工時或休假。', 'warning');
           return;
         }
         const prevDate = addDays(targetDate, -1);
         const visibleIds = new Set(getVisibleActiveProjects().map(p => p.id));
         const prevEntries = getMyEntries().filter(e =>
-          e.workDate === prevDate && !isLeaveEntry(e) && visibleIds.has(e.projectId)
+          e.workDate === prevDate && (isLeaveEntry(e) || visibleIds.has(e.projectId))
         );
         if (prevEntries.length === 0) {
-          showToast(`前一天（${prevDate}）沒有可複製的專案工時紀錄。`, 'warning');
+          showToast(`前一天（${prevDate}）沒有可複製的工時或休假紀錄。`, 'warning');
           return;
         }
+
+        const prevHasFullLeave = prevEntries.some(isFullDayLeave);
+        const targetExisting = getMyEntries().filter(e => e.workDate === targetDate);
+        if (prevHasFullLeave && targetExisting.length > 0) {
+          showToast(`前一天（${prevDate}）為整天休假，但 ${targetDate} 已有其他紀錄，請先清空當日紀錄後再複製。`, 'warning');
+          return;
+        }
+
         try {
           for (const e of prevEntries) {
-            const hrs = getEntryHours(e);
-            await addDoc(colRef('timeEntries'), {
-              userId: uid,
-              workDate: targetDate,
-              weekStart: getWeekStart(targetDate),
-              entryType: 'work',
-              projectId: e.projectId,
-              hours: hrs,
-              minutes: Math.round(hrs * 60),
-              leaveFullDay: false,
-              leaveStartTime: '',
-              leaveEndTime: '',
-              note: getEntryNote(e),
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
+            if (isLeaveEntry(e)) {
+              const info = getLeaveInfo(e);
+              const isFull = Boolean(info && info.isFullDay);
+              const hrs = isFull ? 0 : (info ? info.hours : getEntryHours(e));
+              const proxyId = e.leaveProxyId || '';
+              const proxyName = getLeaveProxyDisplayName(e);
+              const leaveType = info ? info.leaveType : getLeaveTypeLabel(e);
+              const leaveOtherNote = info ? info.otherNote : getLeaveOtherNote(e);
+              const noteText = getEntryNote(e) || (leaveType === '其他'
+                ? (leaveOtherNote ? `其他：${leaveOtherNote}` : '其他')
+                : leaveType);
+
+              await addDoc(colRef('timeEntries'), {
+                userId: uid,
+                workDate: targetDate,
+                weekStart: getWeekStart(targetDate),
+                entryType: 'leave',
+                projectId: '',
+                hours: hrs,
+                minutes: Math.round(hrs * 60),
+                leaveFullDay: isFull,
+                leaveStartTime: isFull ? (info?.startTime || '08:30') : (info?.startTime || ''),
+                leaveEndTime: isFull ? (info?.endTime || '17:30') : (info?.endTime || ''),
+                leaveType,
+                leaveOtherNote,
+                leaveProxyId: proxyId,
+                leaveProxyName: proxyName,
+                note: noteText,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              const hrs = getEntryHours(e);
+              await addDoc(colRef('timeEntries'), {
+                userId: uid,
+                workDate: targetDate,
+                weekStart: getWeekStart(targetDate),
+                entryType: 'work',
+                projectId: e.projectId,
+                hours: hrs,
+                minutes: Math.round(hrs * 60),
+                leaveFullDay: false,
+                leaveStartTime: '',
+                leaveEndTime: '',
+                note: getEntryNote(e),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
           }
-          showToast(`已從 ${prevDate} 複製 ${prevEntries.length} 筆工時至 ${targetDate}`, 'success');
+          showToast(`已從 ${prevDate} 複製 ${prevEntries.length} 筆工時／休假紀錄至 ${targetDate}`, 'success');
         } catch (err) {
           showToast('複製失敗：' + err.message, 'error');
         }
@@ -4809,6 +5167,97 @@
       },
       setReportSubTab(tab) {
         state.reportSubTab = tab;
+        renderApp();
+      },
+      setReportCategory(cat) {
+        if (cat !== 'all' && !PROJECT_CATEGORIES.includes(cat)) return;
+        state.reportCategory = cat;
+        renderApp();
+      },
+      filterReportProjects(val) {
+        state.reportSearch = val || '';
+        const kw = state.reportSearch.trim().toLowerCase();
+        const activeCat = state.reportCategory || 'all';
+        const clearBtn = document.getElementById('reportProjectSearchClear');
+        if (clearBtn) clearBtn.classList.toggle('hidden', !state.reportSearch);
+
+        const rows = document.querySelectorAll('[data-report-proj-row="1"]');
+        let visibleCount = 0;
+        rows.forEach(row => {
+          const pName = row.getAttribute('data-project-name') || '';
+          const pCat = row.getAttribute('data-project-cat') || '估價';
+          const isShared = row.getAttribute('data-project-shared') === '1';
+          const show = (activeCat === 'all' || isShared || pCat === activeCat) && (!kw || pName.includes(kw));
+          row.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+        const emptyEl = document.getElementById('reportProjectNoMatch');
+        if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+      },
+      clearReportProjectSearch() {
+        const inp = document.getElementById('reportProjectSearchInput');
+        if (inp) {
+          inp.value = '';
+          inp.focus();
+        }
+        this.filterReportProjects('');
+      },
+      openProjectAnnualChart(projectId) {
+        const p = getProjectById(projectId);
+        state.reportSubTab = 'chart';
+        state.reportChartProjectId = p ? p.id : '';
+        state.reportChartProjectQuery = p ? (p.name || '') : '';
+        renderApp();
+      },
+      openReportChartProjectDropdown(showAllIfSelected = false) {
+        const inp = document.getElementById('reportChartProjectInput');
+        const dd = document.getElementById('reportChartProjectDropdown');
+        if (!inp || !dd) return;
+        const raw = inp.value.trim();
+        const selectedObj = state.reportChartProjectId ? getProjectById(state.reportChartProjectId) : null;
+        const query = (showAllIfSelected && selectedObj && raw === selectedObj.name) ? '' : raw;
+        const list = getReportChartCandidates(query);
+
+        if (list.length === 0) {
+          dd.innerHTML = '<div class="px-3.5 py-2.5 text-xs text-gray-400">查無符合此分類或關鍵字的專案</div>';
+        } else {
+          dd.innerHTML = list.map(p => `
+            <button type="button" onmousedown="event.preventDefault(); window.app.selectReportChartProject('${p.id}')"
+              class="w-full text-left px-3.5 py-2 text-sm hover:bg-[#EEF2FF] hover:text-[#4F46E5] flex items-start gap-2 transition ${p.id === state.reportChartProjectId ? 'bg-[#EEF2FF]/70 text-[#4F46E5] font-semibold' : 'text-gray-800'}">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style="background:${escapeHtml(p.color || '#4F46E5')}"></span>
+              <span class="whitespace-normal break-words leading-snug">${escapeHtml(p.name)}</span>
+            </button>
+          `).join('');
+        }
+        dd.classList.remove('hidden');
+      },
+      onReportChartProjectInput(val) {
+        state.reportChartProjectQuery = val || '';
+        const clearBtn = document.getElementById('reportChartProjectClearBtn');
+        if (clearBtn) clearBtn.classList.toggle('hidden', !state.reportChartProjectQuery);
+        const exact = getReportChartCandidates('').find(p => (p.name || '').trim() === state.reportChartProjectQuery.trim());
+        if (exact && exact.id !== state.reportChartProjectId) {
+          state.reportChartProjectId = exact.id;
+          renderApp();
+          return;
+        }
+        this.openReportChartProjectDropdown(false);
+      },
+      selectReportChartProject(projectId) {
+        const p = getProjectById(projectId);
+        state.reportChartProjectId = p ? p.id : '';
+        state.reportChartProjectQuery = p ? (p.name || '') : '';
+        const dd = document.getElementById('reportChartProjectDropdown');
+        if (dd) dd.classList.add('hidden');
+        renderApp();
+      },
+      clearReportChartProject() {
+        state.reportChartProjectId = '';
+        state.reportChartProjectQuery = '';
+        renderApp();
+      },
+      shiftReportChartYear(delta) {
+        state.reportChartYear = (state.reportChartYear || Number(getTodayStr().slice(0, 4))) + delta;
         renderApp();
       },
       exportReportExcel,

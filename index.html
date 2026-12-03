@@ -1510,14 +1510,7 @@
         console.error('dailySubmissions snapshot error:', err);
       });
 
-      const subPunch = onSnapshot(colRef('punchRecords'), (snap) => {
-        state.punchRecords = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderApp();
-      }, (err) => {
-        console.error('punchRecords snapshot error:', err);
-      });
-
-      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily, subPunch);
+      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily);
     }
 
     function maybeShowDeadlinePopup() {
@@ -5363,14 +5356,12 @@
             return;
           }
 
-          // 分批平行寫入 Firestore 加快匯入速度
-          const BATCH_SIZE = 25;
-          for (let i = 0; i < items.length; i += BATCH_SIZE) {
-            const chunk = items.slice(i, i + BATCH_SIZE);
-            await Promise.all(
-              chunk.map(it => setDoc(docRef('punchRecords', it.docId), it.data, { merge: true }))
-            );
-          }
+          // 僅暫存於本機瀏覽器記憶體（不寫入 Firebase，0 資料庫用量；重整網頁自動清空）
+          const mergedMap = new Map(state.punchRecords.map(p => [p.id, p]));
+          items.forEach(it => {
+            mergedMap.set(it.docId, { id: it.docId, ...it.data });
+          });
+          state.punchRecords = Array.from(mergedMap.values());
 
           // 若匯入資料集中在其他月份，自動切換至該月份方便立即檢視
           let topYm = state.overtimeMonth;
@@ -5396,22 +5387,15 @@
         const targets = state.punchRecords.filter(p => p.workDate >= start && p.workDate <= end);
         if (targets.length === 0) return;
         const { confirmed } = await showConfirmDialog({
-          title: '清除打卡紀錄確認',
-          message: `確定要清除 ${ym} 已匯入的 ${targets.length} 筆打卡紀錄嗎？\n（不會影響成員已填寫的工時明細）`,
+          title: '清除暫存打卡紀錄',
+          message: `確定要清除目前畫面中 ${ym} 的 ${targets.length} 筆打卡紀錄嗎？\n（打卡紀錄僅暫存於本機瀏覽器，未寫入雲端資料庫）`,
           confirmText: '確定清除',
           danger: true,
         });
         if (!confirmed) return;
-        try {
-          const BATCH_SIZE = 25;
-          for (let i = 0; i < targets.length; i += BATCH_SIZE) {
-            const chunk = targets.slice(i, i + BATCH_SIZE);
-            await Promise.all(chunk.map(p => deleteDoc(docRef('punchRecords', p.id))));
-          }
-          showToast(`已清除 ${ym} 的打卡紀錄`, 'info');
-        } catch (err) {
-          showToast('清除失敗：' + err.message, 'error');
-        }
+        state.punchRecords = state.punchRecords.filter(p => !(p.workDate >= start && p.workDate <= end));
+        showToast(`已清除 ${ym} 的本機暫存打卡紀錄`, 'info');
+        renderApp();
       },
       exportOvertimeExcel,
 

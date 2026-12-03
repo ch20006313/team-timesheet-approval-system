@@ -765,7 +765,7 @@
     const WEEKDAY_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
     const WEEKDAY_FULL = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
     const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他'];
-    const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '曠職', '產假', '喪假', '其他'];
+    const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '產假', '喪假', '其他'];
     const LEAVE_SCHEDULE_KEY = '__LEAVE_SCHEDULE__';
     const DEFAULT_EMP_MAP = {
       '00014': '廖耀銘',
@@ -1056,13 +1056,32 @@
       return Number.isInteger(rounded) ? String(rounded) : String(rounded);
     }
 
-    // 計算請假結束時間（例：08:30 + 4h => 12:30）
+    // 計算請假結束時間（自動跳過午休 12:00-13:30；例：11:30 + 3h => 16:00）
     function calcLeaveEndTime(startTimeStr, hoursVal) {
       if (!startTimeStr || !/^\d{2}:\d{2}$/.test(startTimeStr)) return '';
       const h = Number(hoursVal);
       if (!Number.isFinite(h) || h <= 0) return '';
       const [sh, sm] = startTimeStr.split(':').map(Number);
-      const totalMins = sh * 60 + sm + Math.round(h * 60);
+      const LUNCH_START = 12 * 60;      // 12:00 (720)
+      const LUNCH_END = 13 * 60 + 30;   // 13:30 (810)
+
+      let cur = sh * 60 + sm;
+      const rem = Math.round(h * 60);
+
+      // 若起始時間落在午休區間內，自動從 13:30 起算
+      if (cur >= LUNCH_START && cur < LUNCH_END) {
+        cur = LUNCH_END;
+      }
+
+      let totalMins;
+      if (cur < LUNCH_START && cur + rem > LUNCH_START) {
+        // 跨越 12:00 時扣除上午已請分鐘，跳過 12:00-13:30 後自 13:30 續算
+        const beforeLunch = LUNCH_START - cur;
+        totalMins = LUNCH_END + (rem - beforeLunch);
+      } else {
+        totalMins = cur + rem;
+      }
+
       const nextDay = totalMins >= 1440;
       const wrapped = ((totalMins % 1440) + 1440) % 1440;
       const eh = Math.floor(wrapped / 60);
@@ -2432,7 +2451,7 @@
             const lines = [];
 
             if (isLeaveScheduleMode) {
-              // 全員休假表模式：列出當天所有人的休假
+              // 全員休假表模式：顯示假別項目（例：王堯宇 加班換休(15:30-17:30) (代:吳柏祥)）
               const sortedLeaves = [...dayEnts].sort((a, b) =>
                 getUserDisplayName(getUserById(a.userId)).localeCompare(getUserDisplayName(getUserById(b.userId)), 'zh-Hant')
               );
@@ -2440,9 +2459,10 @@
                 const uName = getUserDisplayName(getUserById(e.userId));
                 const info = getLeaveInfo(e);
                 if (!info) return;
+                const typeLabel = info.leaveType || '其他';
                 const leaveLabel = info.isFullDay
-                  ? '休假'
-                  : `休假(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
+                  ? typeLabel
+                  : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
                 const proxyTag = info.proxyName
                   ? `<span class="text-[10px] text-gray-500 font-normal"> (代:${escapeHtml(info.proxyName)})</span>`
                   : '';
@@ -2451,19 +2471,14 @@
                 );
               });
             } else {
-              // 個人月報表模式（本人或主管檢視成員，部分休假顯示休假(起訖時間)）
+              // 個人月報表模式：顯示假別項目（整天顯示假別名稱，非整天顯示假別(起訖時間)）
               const workItems = new Map();
-              let hasFullLeave = false;
-              const partialLeaves = [];
+              const leaveItems = [];
 
               dayEnts.forEach(e => {
                 if (isLeaveEntry(e)) {
                   const info = getLeaveInfo(e);
-                  if (info && info.isFullDay) {
-                    hasFullLeave = true;
-                  } else if (info) {
-                    partialLeaves.push(info);
-                  }
+                  if (info) leaveItems.push(info);
                 } else {
                   const proj = getProjectById(e.projectId);
                   const projName = proj ? proj.name : '（已刪除專案）';
@@ -2479,14 +2494,17 @@
                   `<div class="text-[12px] leading-snug text-gray-900 break-words">${escapeHtml(label)}-<span class="font-semibold tabular-nums" style="color:#0070C0;">${formatNumClean(hrs)}H</span></div>`
                 );
               });
-              if (hasFullLeave) {
-                lines.push(`<div class="text-[13px] leading-snug font-semibold mt-1" style="color:#C55A11;">休假</div>`);
-              }
-              partialLeaves.forEach(info => {
-                const leaveText = info.timeRange
-                  ? `休假(${info.timeRange})`
-                  : `休假(${formatNumClean(info.hours)}H)`;
-                lines.push(`<div class="text-[12px] leading-snug font-semibold tabular-nums" style="color:#C55A11;">${escapeHtml(leaveText)}</div>`);
+              leaveItems.forEach(info => {
+                const typeLabel = info.leaveType || '其他';
+                const leaveText = info.isFullDay
+                  ? typeLabel
+                  : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
+                const proxyTag = info.proxyName
+                  ? `<span class="text-[10px] text-gray-500 font-normal"> (代:${escapeHtml(info.proxyName)})</span>`
+                  : '';
+                lines.push(
+                  `<div class="text-[12px] leading-snug font-semibold tabular-nums break-words" style="color:#C55A11;">${escapeHtml(leaveText)}${proxyTag}</div>`
+                );
               });
             }
 

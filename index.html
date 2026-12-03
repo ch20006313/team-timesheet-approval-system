@@ -3474,7 +3474,7 @@
                 <span class="inline-block w-3.5 h-3.5 rounded bg-orange-200 border border-orange-300"></span>
                 淺橘色底色標示規則：
               </span>
-              <span>① 上班／下班空白導致無法計算之欄位 ② 打卡計算加班與工時明細加班不相符之欄位</span>
+              <span>① 上班／下班空白導致無法計算之欄位 ② 打卡計算加班與工時線上加班不相符之欄位</span>
             </div>
           ` : ''}
 
@@ -3526,7 +3526,7 @@
                         <strong class="text-red-800 tabular-nums">${formatNumClean(person.over2)} h</strong>
                       </div>
                       <div class="px-3 py-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE]">
-                        <span class="text-[#4F46E5]">明細加班：</span>
+                        <span class="text-[#4F46E5]">線上加班：</span>
                         <strong class="text-[#4F46E5] text-sm tabular-nums">${formatNumClean(person.totalOT)} h</strong>
                       </div>
                       <div class="px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200">
@@ -3551,7 +3551,7 @@
                             <th class="px-2.5 py-2.5 text-right font-semibold">明細工時</th>
                             <th class="px-2.5 py-2.5 text-right font-semibold">2小時內</th>
                             <th class="px-2.5 py-2.5 text-right font-semibold">超過2小時</th>
-                            <th class="px-2.5 py-2.5 text-right font-semibold">明細加班合計</th>
+                            <th class="px-2.5 py-2.5 text-right font-semibold">線上加班合計</th>
                             <th class="px-2.5 py-2.5 text-right font-semibold">休假時數</th>
                             <th class="px-4 py-2.5 text-left font-semibold">休假時間／備註</th>
                           </tr>
@@ -3576,7 +3576,7 @@
                             const tsOtCls = r.isOtMismatch ? orangeCls : 'font-bold text-[#4F46E5]';
 
                             const mismatchTip = r.isOtMismatch
-                              ? `打卡加班(${formatNumClean(r.punchMetrics.punchOT)}h)與工時明細加班(${formatNumClean(r.totalOT)}h)不相符`
+                              ? `打卡加班(${formatNumClean(r.punchMetrics.punchOT)}h)與工時線上加班(${formatNumClean(r.totalOT)}h)不相符`
                               : (r.isUncomputable ? '上班或下班時間空白／異常，無法計算' : '');
 
                             const inText = r.punchIn || (r.isMissingIn ? '空白' : '—');

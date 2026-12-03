@@ -2495,7 +2495,7 @@
                 const isOwnPending = isOwn && st === 'submitted';
                 if (unapproved) cellUnapproved = true;
 
-                const typeLabel = info.leaveType || '其他';
+                const typeLabel = (info.leaveType === '其他' && info.otherNote) ? ('其他-' + info.otherNote) : (info.leaveType || '其他');
                 const leaveLabel = info.isFullDay
                   ? typeLabel
                   : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
@@ -2571,7 +2571,7 @@
               });
 
               leaveItems.forEach(({ entryId, info }) => {
-                const typeLabel = info.leaveType || '其他';
+                const typeLabel = (info.leaveType === '其他' && info.otherNote) ? ('其他-' + info.otherNote) : (info.leaveType || '其他');
                 const leaveText = info.isFullDay
                   ? typeLabel
                   : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
@@ -2655,7 +2655,7 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
                 <h1 class="page-title">月報表</h1>
-                <p class="muted-text mt-0.5">${isLeaveScheduleMode ? '檢視全體成員休假行事曆（淺橘色為尚未審核；本人草稿／退回紀錄可直接點擊編輯）。' : '全年 12 個月同頁顯示，支援滾輪與 PageUp／PageDown（淺橘色為尚未審核；本人草稿／退回項目可直接點擊編輯）。'}</p>
+                <p class="muted-text mt-0.5">${isLeaveScheduleMode ? '檢視全體成員休假行事曆（淺橘色為尚未審核）。' : '全年 12 個月同頁顯示。'}</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
                 <select onchange="window.app.setMonthlyReportUser(this.value)"
@@ -4915,7 +4915,7 @@
                 const info = getLeaveInfo(e);
                 if (!info) return;
                 if (getDayStatus(e.userId, dateStr) !== 'approved') unapproved = true;
-                const typeLabel = info.leaveType || '其他';
+                const typeLabel = (info.leaveType === '其他' && info.otherNote) ? ('其他-' + info.otherNote) : (info.leaveType || '其他');
                 const leaveLabel = info.isFullDay
                   ? typeLabel
                   : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;
@@ -4945,7 +4945,7 @@
                 textLines.push(`${label}-${formatNumClean(hrs)}H`);
               });
               leaveItems.forEach(info => {
-                const typeLabel = info.leaveType || '其他';
+                const typeLabel = (info.leaveType === '其他' && info.otherNote) ? ('其他-' + info.otherNote) : (info.leaveType || '其他');
                 const leaveText = info.isFullDay
                   ? typeLabel
                   : `${typeLabel}(${info.timeRange || `${formatNumClean(info.hours)}H`})`;

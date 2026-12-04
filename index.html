@@ -2852,15 +2852,25 @@
     }
 
     // ==================== 頁面 2C：車輛使用表（全體成員可見，格式同月報表，點選日期即開啟用車登記視窗） ====================
+    const VEHICLE_EXTRA_MEMBERS = [
+      { id: '__EXTRA_LIN__', name: '林估' },
+      { id: '__EXTRA_ZHENG__', name: '鄭估' },
+      { id: '__EXTRA_OTHER__', name: '其他' },
+    ];
+
+    function getVehicleMemberDisplayNameById(id, fallback = '') {
+      const extra = VEHICLE_EXTRA_MEMBERS.find(x => x.id === id);
+      if (extra) return extra.name;
+      const u = getUserById(id);
+      return u ? getUserDisplayName(u) : (fallback || '未知成員');
+    }
+
     function getVehicleMemberNames(rec) {
       if (!rec) return [];
       const ids = Array.isArray(rec.memberIds) ? rec.memberIds : [];
       const fallback = Array.isArray(rec.memberNames) ? rec.memberNames : [];
       if (ids.length > 0) {
-        return ids.map((id, idx) => {
-          const u = getUserById(id);
-          return u ? getUserDisplayName(u) : (fallback[idx] || '未知成員');
-        });
+        return ids.map((id, idx) => getVehicleMemberDisplayNameById(id, fallback[idx] || ''));
       }
       return fallback;
     }
@@ -5368,7 +5378,7 @@
       const workDate = document.getElementById('vehicleDateInput').value;
       const checkedCbs = Array.from(document.querySelectorAll('#vehicleMembersList input[data-vehicle-member-cb="1"]:checked'));
       const memberIds = checkedCbs.map(cb => cb.value);
-      const memberNames = memberIds.map(id => getUserDisplayName(getUserById(id)));
+      const memberNames = memberIds.map(id => getVehicleMemberDisplayNameById(id));
       const vehicleType = document.getElementById('vehicleCarTypeSelect').value || '大車';
       const timeType = document.getElementById('vehicleTimeTypeSelect').value || '整天';
       const customTime = timeType === 'custom'
@@ -5623,17 +5633,31 @@
         document.getElementById('vehicleDeleteBtn').classList.toggle('hidden', !rec);
 
         const selectedSet = new Set(Array.isArray(rec?.memberIds) ? rec.memberIds : []);
-        document.getElementById('vehicleMembersList').innerHTML = state.users.length === 0
-          ? '<div class="text-xs text-gray-400 px-1 py-2">尚無成員名單</div>'
-          : state.users.map(u => `
-              <label class="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-gray-50 text-sm text-gray-800 cursor-pointer">
-                <input type="checkbox" data-vehicle-member-cb="1" value="${u.id}" ${selectedSet.has(u.id) ? 'checked' : ''}
-                  onchange="window.app.updateVehicleMembersSummary()"
-                  class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
-                <span class="font-medium">${escapeHtml(getUserDisplayName(u))}</span>
-                <span class="text-xs text-gray-400">(${getRoleLabel(u.role)})</span>
-              </label>
-            `).join('');
+        const userRowsHtml = state.users.map(u => `
+          <label class="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-gray-50 text-sm text-gray-800 cursor-pointer">
+            <input type="checkbox" data-vehicle-member-cb="1" value="${u.id}" ${selectedSet.has(u.id) ? 'checked' : ''}
+              onchange="window.app.updateVehicleMembersSummary()"
+              class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
+            <span class="font-medium">${escapeHtml(getUserDisplayName(u))}</span>
+            <span class="text-xs text-gray-400">(${getRoleLabel(u.role)})</span>
+          </label>
+        `).join('');
+
+        const extraRowsHtml = VEHICLE_EXTRA_MEMBERS.map(ex => `
+          <label class="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-gray-50 text-sm text-gray-800 cursor-pointer">
+            <input type="checkbox" data-vehicle-member-cb="1" value="${ex.id}" ${selectedSet.has(ex.id) ? 'checked' : ''}
+              onchange="window.app.updateVehicleMembersSummary()"
+              class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
+            <span class="font-medium">${escapeHtml(ex.name)}</span>
+          </label>
+        `).join('');
+
+        document.getElementById('vehicleMembersList').innerHTML = `
+          ${userRowsHtml}
+          <div class="${userRowsHtml ? 'border-t border-gray-200 mt-1.5 pt-1.5' : ''} space-y-1">
+            ${extraRowsHtml}
+          </div>
+        `;
 
         document.getElementById('vehicleMembersDropdown').classList.add('hidden');
         this.syncVehicleTimeUI();
@@ -5649,7 +5673,7 @@
       },
       updateVehicleMembersSummary() {
         const names = Array.from(document.querySelectorAll('#vehicleMembersList input[data-vehicle-member-cb="1"]:checked'))
-          .map(cb => getUserDisplayName(getUserById(cb.value)));
+          .map(cb => getVehicleMemberDisplayNameById(cb.value));
         const el = document.getElementById('vehicleMembersSummary');
         if (!el) return;
         if (names.length === 0) {

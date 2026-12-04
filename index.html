@@ -1820,6 +1820,12 @@
       }, (err) => {
         console.error('dailySubmissions snapshot error:', err);
       });
+      const subVehicle = onSnapshot(colRef('vehicleSchedules'), (snap) => {
+        state.vehicleSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderApp();
+      }, (err) => {
+        console.error('vehicleSchedules snapshot error:', err);
+      });
 
       const subContactUnits = onSnapshot(colRef('contactUnits'), (snap) => {
         state.contactUnits = snap.docs.map(d => ({ id: d.id, ...d.data() }));

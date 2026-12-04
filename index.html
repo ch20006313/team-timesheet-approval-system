@@ -766,6 +766,162 @@
       </form>
     </div>
   </div>
+  <!-- ========== 彈窗 10：通訊錄－新建單位（支援新建子單位與新建母單位） ========== -->
+  <div id="contactUnitModal" class="hidden fixed inset-0 z-[55] bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h3 class="text-lg font-bold text-gray-900">新建單位</h3>
+        <p class="text-xs text-gray-500 mt-0.5">可於母單位底下新增子單位，或建立新的母單位</p>
+      </div>
+      <form id="contactUnitForm" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-lg">
+          <button type="button" id="unitModeChildBtn" onclick="window.app.setContactUnitModalMode('child')"
+            class="py-1.5 text-xs font-semibold rounded-md bg-white text-[#4F46E5] shadow-sm transition">
+            新增子單位
+          </button>
+          <button type="button" id="unitModeParentBtn" onclick="window.app.setContactUnitModalMode('parent')"
+            class="py-1.5 text-xs font-medium rounded-md text-gray-600 hover:text-gray-900 transition">
+            新增母單位
+          </button>
+        </div>
+
+        <div id="contactUnitParentSelectWrap">
+          <label class="block text-xs font-semibold text-gray-700 mb-1.5">所屬母單位 <span class="text-red-500">*</span></label>
+          <select id="contactUnitParentSelect" onchange="window.app.renderExistingUnitsPreview()"
+            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></select>
+        </div>
+
+        <div>
+          <label id="contactUnitNameLabel" class="block text-xs font-semibold text-gray-700 mb-1.5">子單位名稱 <span class="text-red-500">*</span></label>
+          <input type="text" id="contactUnitNameInput" required maxlength="60"
+            placeholder="例：臺南市政府地政局、臺南市政府工務局"
+            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+        </div>
+
+        <div class="p-3 rounded-lg bg-gray-50 border border-gray-200">
+          <div id="contactExistingUnitsTitle" class="text-[11px] font-semibold text-gray-500 mb-1.5">此母單位現有子單位：</div>
+          <div id="contactExistingUnitsList" class="flex flex-wrap gap-1.5 text-xs text-gray-600"></div>
+        </div>
+
+        <div id="contactUnitFormError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+        <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-gray-100">
+          <button type="button" onclick="window.app.closeContactUnitModal()"
+            class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
+            取消
+          </button>
+          <button type="submit" id="contactUnitSaveBtn"
+            class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
+            儲存單位
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========== 彈窗 11：通訊錄－新建／編輯聯絡人（防誤關設計） ========== -->
+  <div id="contactModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-gray-200 shrink-0">
+        <h3 id="contactModalTitle" class="text-lg font-bold text-gray-900">新建聯絡人</h3>
+        <p class="text-xs text-gray-500 mt-0.5">請使用下方「取消」或「儲存」按鈕關閉此視窗</p>
+      </div>
+
+      <form id="contactForm" class="p-6 space-y-4 overflow-y-auto flex-1">
+        <input type="hidden" id="contactEditId" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">母單位 <span class="text-red-500">*</span></label>
+            <select id="contactParentSelect" required onchange="window.app.onContactParentChange()"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></select>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-semibold text-gray-700">子單位 <span class="text-red-500">*</span></label>
+              <button type="button" onclick="window.app.openQuickAddChildUnit()"
+                class="text-[11px] font-semibold text-[#4F46E5] hover:underline">
+                ＋ 快速新建子單位
+              </button>
+            </div>
+            <select id="contactChildUnitSelect" required
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">科室</label>
+            <input type="text" id="contactDeptInput" maxlength="60" placeholder="例：徵收科、開發科、工務科"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">姓名 <span class="text-red-500">*</span></label>
+            <input type="text" id="contactNameInput" required maxlength="40" placeholder="例：王小明"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">電話（分機）</label>
+            <input type="text" id="contactPhoneInput" maxlength="40" placeholder="例：06-2991111 #1234"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">手機</label>
+            <input type="text" id="contactMobileInput" maxlength="30" placeholder="例：0912-345-678"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">MAIL</label>
+            <input type="email" id="contactEmailInput" maxlength="100" placeholder="example@mail.gov.tw"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-gray-100 space-y-3.5">
+          <div class="text-xs font-semibold text-gray-500">標案與備註資訊（清單中預設收納隱藏）</div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">標案名稱</label>
+            <input type="text" id="contactProjectNameInput" maxlength="150" placeholder="例：115RREA1104R臺南市麻豆區P01抽水站新建工程"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">檔案路徑</label>
+            <input type="text" id="contactFilePathInput" maxlength="300" placeholder="例：Z:\115案件\臺南市\P01抽水站\"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">其他備註</label>
+            <textarea id="contactNoteInput" rows="2" maxlength="300" placeholder="填寫承辦偏好、聯絡時段或其他注意事項..."
+              class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></textarea>
+          </div>
+        </div>
+
+        <div id="contactFormError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+        <div class="pt-3 flex items-center justify-between gap-2.5 border-t border-gray-100">
+          <div>
+            <button type="button" id="contactDeleteBtn" onclick="window.app.deleteContact()"
+              class="hidden px-3.5 py-2 rounded-lg border border-red-300 text-red-600 text-sm font-semibold hover:bg-red-50 transition">
+              刪除聯絡人
+            </button>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="window.app.closeContactModal()"
+              class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
+              取消
+            </button>
+            <button type="submit" id="contactSaveBtn"
+              class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
+              儲存聯絡人
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
   <!-- 早期防卡死錯誤監聽 -->
   <script>
     window.__initDone = false;
@@ -872,6 +1028,12 @@
     const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他'];
     const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '產假', '喪假', '其他'];
     const SUPER_MANAGER_UID = 'i0uCLJSy8tWOr5QZIDSJpGDw4Yw2';
+    const DEFAULT_CONTACT_PARENTS = [
+      { id: 'parent_tainan', name: '臺南市政府', isDefault: true },
+      { id: 'parent_kaohsiung', name: '高雄市政府', isDefault: true },
+      { id: 'parent_pingtung', name: '屏東縣政府', isDefault: true },
+      { id: 'parent_consultant', name: '工程顧問', isDefault: true },
+    ];
     const ASSIGNEE_GROUPS = {
       survey: {
         label: '查估部全體',
@@ -913,6 +1075,14 @@
       timeEntries: [],
       dailySubmissions: [],
       vehicleSchedules: [],
+      contactUnits: [],
+      contacts: [],
+      contactSearch: '',
+      expandedContactParents: new Set(),
+      expandedContactUnits: new Set(),
+      expandedContactDetails: new Set(),
+      contactUnitModalMode: 'child',
+      contactUnitReturnToContact: false,
       punchRecords: [],
       unsubscribers: [],
       activePage: 'daily', // daily | overview | approvals | reports | overtime | projects | team
@@ -1651,13 +1821,20 @@
         console.error('dailySubmissions snapshot error:', err);
       });
 
-      const subVehicle = onSnapshot(colRef('vehicleSchedules'), (snap) => {
-        state.vehicleSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderApp();
+      const subContactUnits = onSnapshot(colRef('contactUnits'), (snap) => {
+        state.contactUnits = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (state.activePage === 'contacts') renderApp();
       }, (err) => {
-        console.error('vehicleSchedules snapshot error:', err);
+        console.error('contactUnits snapshot error:', err);
       });
-      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily, subVehicle);
+
+      const subContacts = onSnapshot(colRef('contacts'), (snap) => {
+        state.contacts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (state.activePage === 'contacts') renderApp();
+      }, (err) => {
+        console.error('contacts snapshot error:', err);
+      });
+      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily, subVehicle, subContactUnits, subContacts);
     }
 
     function maybeShowDeadlinePopup() {
@@ -1856,6 +2033,7 @@
         { id: 'overview', label: '紀錄總覽', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
         { id: 'monthly', label: '月報表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
         { id: 'vehicle', label: '車輛使用表', icon: 'M8 17h.01M16 17h.01M5 11l1.5-4.5A2 2 0 018.4 5h7.2a2 2 0 011.9 1.5L19 11M4 11h16v5a1 1 0 01-1 1h-1a1 1 0 01-1-1v-1H7v1a1 1 0 01-1 1H5a1 1 0 01-1-1v-5z' },
+        { id: 'contacts', label: '通訊錄', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
       ];
       if (isManager()) {
         items.push(
@@ -1896,6 +2074,7 @@
         case 'overview': container.innerHTML = renderOverviewPage(); break;
         case 'monthly': container.innerHTML = renderMonthlyReportPage(); break;
         case 'vehicle': container.innerHTML = renderVehiclePage(); break;
+        case 'contacts': container.innerHTML = renderContactsPage(); break;
         case 'approvals': container.innerHTML = isManager() ? renderApprovalsPage() : renderDailyPage(); break;
         case 'reports': container.innerHTML = isManager() ? renderReportsPage() : renderDailyPage(); break;
         case 'overtime': container.innerHTML = renderOvertimePage(); break;
@@ -3057,6 +3236,265 @@
 
           <div class="space-y-6">
             ${monthsHtml}
+          </div>
+        </div>
+      `;
+    }
+    // ==================== 頁面 2D：通訊錄（全體成員可檢視與編輯，兩層收納＋智慧搜尋） ====================
+    function getAllContactParents() {
+      const customParents = state.contactUnits
+        .filter(u => u.type === 'parent')
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+      return [...DEFAULT_CONTACT_PARENTS, ...customParents];
+    }
+
+    function getChildUnitsByParent(parentId) {
+      return state.contactUnits
+        .filter(u => u.type === 'child' && u.parentId === parentId)
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+    }
+
+    function highlightContactText(text, kw) {
+      const safe = escapeHtml(text || '');
+      const cleanKw = String(kw || '').trim();
+      if (!cleanKw) return safe;
+      const escaped = escapeHtml(cleanKw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return safe.replace(new RegExp(`(${escaped})`, 'gi'), '<mark class="bg-amber-200 text-gray-900 rounded px-0.5">$1</mark>');
+    }
+
+    function renderContactsListInnerHtml() {
+      const kw = (state.contactSearch || '').trim();
+      const kwLower = kw.toLowerCase();
+      const parents = getAllContactParents();
+      let renderedParentCount = 0;
+
+      const html = parents.map(parent => {
+        const parentNameMatched = kwLower && (parent.name || '').toLowerCase().includes(kwLower);
+        const childUnits = getChildUnitsByParent(parent.id);
+        const totalContactsInParent = state.contacts.filter(c => c.parentId === parent.id).length;
+
+        const childBlocks = [];
+        childUnits.forEach(unit => {
+          const unitNameMatched = kwLower && (unit.name || '').toLowerCase().includes(kwLower);
+          const unitContacts = state.contacts
+            .filter(c => c.unitId === unit.id)
+            .sort((a, b) => (a.department || '').localeCompare(b.department || '', 'zh-Hant') || (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+
+          const matchedContacts = kwLower
+            ? unitContacts.filter(c => {
+                if (parentNameMatched || unitNameMatched) return true;
+                const haystack = [c.department, c.name, c.phone, c.mobile, c.email, c.projectName, c.filePath, c.note]
+                  .join(' ')
+                  .toLowerCase();
+                return haystack.includes(kwLower);
+              })
+            : unitContacts;
+
+          if (kwLower && !parentNameMatched && !unitNameMatched && matchedContacts.length === 0) return;
+
+          const isUnitExpanded = kwLower ? true : state.expandedContactUnits.has(unit.id);
+          const allDetailsExpanded = matchedContacts.length > 0 && matchedContacts.every(c => state.expandedContactDetails.has(c.id));
+
+          const rowsHtml = matchedContacts.length === 0
+            ? '<div class="px-5 py-4 text-xs text-gray-400">此子單位尚無聯絡人資料</div>'
+            : matchedContacts.map(c => {
+                const hasHiddenInfo = Boolean((c.projectName || '').trim() || (c.filePath || '').trim() || (c.note || '').trim());
+                const hiddenMatched = kwLower && [c.projectName, c.filePath, c.note].join(' ').toLowerCase().includes(kwLower);
+                const detailOpen = hiddenMatched || state.expandedContactDetails.has(c.id);
+
+                return `
+                  <div class="border-t border-gray-100 first:border-t-0">
+                    <div class="px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 hover:bg-gray-50/70 transition">
+                      <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0 text-sm">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-xs font-medium min-w-[60px] justify-center">
+                          ${c.department ? highlightContactText(c.department, kw) : '未填科室'}
+                        </span>
+                        <span class="font-bold text-gray-900 min-w-[64px]">${highlightContactText(c.name, kw)}</span>
+
+                        ${c.phone ? `
+                          <button type="button" data-copy="${escapeHtml(c.phone)}" onclick="window.app.copyContactFromEl(this, '電話')"
+                            title="點擊複製電話"
+                            class="inline-flex items-center gap-1 text-xs text-gray-600 hover:text-[#4F46E5] tabular-nums transition">
+                            <span class="text-gray-400">電話</span>
+                            <span>${highlightContactText(c.phone, kw)}</span>
+                          </button>
+                        ` : ''}
+
+                        ${c.mobile ? `
+                          <button type="button" data-copy="${escapeHtml(c.mobile)}" onclick="window.app.copyContactFromEl(this, '手機')"
+                            title="點擊複製手機"
+                            class="inline-flex items-center gap-1 text-xs text-gray-600 hover:text-[#4F46E5] tabular-nums transition">
+                            <span class="text-gray-400">手機</span>
+                            <span>${highlightContactText(c.mobile, kw)}</span>
+                          </button>
+                        ` : ''}
+
+                        ${c.email ? `
+                          <button type="button" data-copy="${escapeHtml(c.email)}" onclick="window.app.copyContactFromEl(this, 'MAIL')"
+                            title="點擊複製 MAIL"
+                            class="inline-flex items-center gap-1 text-xs text-gray-600 hover:text-[#4F46E5] break-all transition">
+                            <span class="text-gray-400">MAIL</span>
+                            <span>${highlightContactText(c.email, kw)}</span>
+                          </button>
+                        ` : ''}
+                      </div>
+
+                      <div class="flex items-center gap-2 shrink-0 self-end lg:self-center">
+                        <button type="button" onclick="window.app.toggleContactDetail('${c.id}')"
+                          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition ${
+                            detailOpen
+                              ? 'bg-[#EEF2FF] border-[#C7D2FE] text-[#4F46E5]'
+                              : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                          }">
+                          ${hasHiddenInfo ? '<span class="w-1.5 h-1.5 rounded-full bg-[#4F46E5]"></span>' : ''}
+                          <span>專案／備註 ${detailOpen ? '▴' : '▾'}</span>
+                        </button>
+                        <button type="button" onclick="window.app.openContactModal({ editId: '${c.id}' })"
+                          class="px-2.5 py-1 rounded-md border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700 transition">
+                          編輯
+                        </button>
+                      </div>
+                    </div>
+
+                    ${detailOpen ? `
+                      <div class="mx-4 sm:mx-5 mb-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+                        ${!hasHiddenInfo ? '<div class="text-gray-400">尚未填寫標案名稱、檔案路徑或備註。</div>' : `
+                          ${c.projectName ? `
+                            <div class="flex items-start gap-2">
+                              <span class="text-gray-500 font-semibold shrink-0 w-16">標案名稱：</span>
+                              <span class="text-gray-900 font-medium break-words">${highlightContactText(c.projectName, kw)}</span>
+                            </div>
+                          ` : ''}
+                          ${c.filePath ? `
+                            <div class="flex items-start justify-between gap-2 flex-wrap">
+                              <div class="flex items-start gap-2 min-w-0 flex-1">
+                                <span class="text-gray-500 font-semibold shrink-0 w-16">檔案路徑：</span>
+                                <span class="text-gray-700 font-mono break-all">${highlightContactText(c.filePath, kw)}</span>
+                              </div>
+                              <button type="button" data-copy="${escapeHtml(c.filePath)}" onclick="window.app.copyContactFromEl(this, '檔案路徑')"
+                                class="px-2.5 py-1 rounded bg-white border border-gray-300 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE] text-[11px] font-semibold text-gray-700 shrink-0 transition">
+                                複製路徑
+                              </button>
+                            </div>
+                          ` : ''}
+                          ${c.note ? `
+                            <div class="flex items-start gap-2">
+                              <span class="text-gray-500 font-semibold shrink-0 w-16">其他備註：</span>
+                              <span class="text-gray-700 whitespace-pre-line break-words">${highlightContactText(c.note, kw)}</span>
+                            </div>
+                          ` : ''}
+                        `}
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('');
+
+          childBlocks.push(`
+            <div class="border border-gray-200 rounded-lg bg-white overflow-hidden">
+              <div onclick="window.app.toggleContactUnit('${unit.id}')"
+                class="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-gray-50/80 transition select-none">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="text-xs text-gray-400 w-4 text-center">${isUnitExpanded ? '▾' : '▸'}</span>
+                  <span class="text-sm font-bold text-gray-900 break-words">${highlightContactText(unit.name, kw)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-semibold tabular-nums">${matchedContacts.length} 人</span>
+                </div>
+                ${isUnitExpanded ? `
+                  <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
+                    ${matchedContacts.length > 0 ? `
+                      <button type="button" onclick="window.app.toggleAllContactDetailsInUnit('${unit.id}', ${!allDetailsExpanded})"
+                        class="px-2.5 py-1 rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-[11px] font-medium text-gray-600 transition">
+                        ${allDetailsExpanded ? '收合全部備註' : '展開全部備註'}
+                      </button>
+                    ` : ''}
+                    <button type="button" onclick="window.app.openContactModal({ parentId: '${parent.id}', unitId: '${unit.id}' })"
+                      class="px-2.5 py-1 rounded-md bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#4F46E5] text-[11px] font-semibold transition">
+                      ＋ 新增聯絡人
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+              ${isUnitExpanded ? `<div class="border-t border-gray-200 bg-white">${rowsHtml}</div>` : ''}
+            </div>
+          `);
+        });
+
+        if (kwLower && !parentNameMatched && childBlocks.length === 0) return '';
+        renderedParentCount += 1;
+        const isParentExpanded = kwLower ? true : state.expandedContactParents.has(parent.id);
+
+        return `
+          <div class="card overflow-hidden">
+            <div onclick="window.app.toggleContactParent('${parent.id}')"
+              class="px-5 py-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-gray-50/80 transition select-none">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-7 h-7 rounded-lg bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold flex items-center justify-center shrink-0">
+                  ${isParentExpanded ? '▾' : '▸'}
+                </span>
+                <div class="min-w-0">
+                  <div class="text-base font-bold text-gray-900 break-words">${highlightContactText(parent.name, kw)}</div>
+                  <div class="text-xs text-gray-500 mt-0.5 tabular-nums">${childUnits.length} 個子單位 · ${totalContactsInParent} 位聯絡人</div>
+                </div>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); window.app.openContactUnitModal('child', '${parent.id}')"
+                class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE] text-xs font-semibold text-gray-600 shrink-0 transition">
+                ＋ 新增子單位
+              </button>
+            </div>
+
+            ${isParentExpanded ? `
+              <div class="px-4 sm:px-5 pb-4 pt-2 border-t border-gray-100 bg-gray-50/60 space-y-2.5">
+                ${childBlocks.length === 0
+                  ? `<div class="py-5 text-center text-xs text-gray-400">此母單位尚未建立子單位，請點擊右上角「＋ 新增子單位」。</div>`
+                  : childBlocks.join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      if (renderedParentCount === 0) {
+        return `<div class="card py-12 text-center text-sm text-gray-400">查無符合「${escapeHtml(kw)}」的單位或聯絡人資料</div>`;
+      }
+      return html;
+    }
+
+    function renderContactsPage() {
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="page-title">通訊錄</h1>
+              <p class="muted-text mt-1">全體成員共用之單位與聯絡窗口名錄，點擊母單位展開所屬子單位與聯絡人資料。</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="window.app.openContactUnitModal('child')"
+                class="px-4 py-2.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 text-sm font-semibold transition">
+                ＋ 新建單位
+              </button>
+              <button type="button" onclick="window.app.openContactModal()"
+                class="px-4 py-2.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
+                ＋ 新建聯絡人
+              </button>
+            </div>
+          </div>
+
+          <div class="card p-3.5">
+            <div class="relative">
+              <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+              </svg>
+              <input type="text" id="contactSearchInput" value="${escapeHtml(state.contactSearch || '')}"
+                oninput="window.app.onContactSearchInput(this.value)"
+                placeholder="搜尋單位、科室、姓名、電話、MAIL、標案名稱、檔案路徑或備註..."
+                class="w-full pl-9 pr-8 py-2 text-sm text-gray-800 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+              <button type="button" id="contactSearchClearBtn" onclick="window.app.clearContactSearch()"
+                class="${state.contactSearch ? '' : 'hidden'} absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-1" title="清除搜尋">✕</button>
+            </div>
+          </div>
+
+          <div id="contactsListContainer" class="space-y-3">
+            ${renderContactsListInnerHtml()}
           </div>
         </div>
       `;
@@ -5449,6 +5887,134 @@
         dd.classList.add('hidden');
       }
     });
+    // ==================== 通訊錄表單儲存（單位 & 聯絡人） ====================
+    document.getElementById('contactUnitForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const errBox = document.getElementById('contactUnitFormError');
+      errBox.classList.add('hidden');
+
+      const mode = state.contactUnitModalMode || 'child';
+      const name = document.getElementById('contactUnitNameInput').value.trim();
+      const parentId = document.getElementById('contactUnitParentSelect').value;
+
+      if (!name) {
+        errBox.textContent = '請輸入單位名稱。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (mode === 'parent') {
+        const dup = getAllContactParents().some(p => (p.name || '').trim() === name);
+        if (dup) {
+          errBox.textContent = `母單位「${name}」已存在。`;
+          errBox.classList.remove('hidden');
+          return;
+        }
+      } else {
+        if (!parentId) {
+          errBox.textContent = '請選擇所屬母單位。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        const dup = getChildUnitsByParent(parentId).some(u => (u.name || '').trim() === name);
+        if (dup) {
+          errBox.textContent = `此母單位下已存在「${name}」。`;
+          errBox.classList.remove('hidden');
+          return;
+        }
+      }
+
+      const saveBtn = document.getElementById('contactUnitSaveBtn');
+      saveBtn.disabled = true;
+      try {
+        const payload = mode === 'parent'
+          ? { type: 'parent', parentId: '', name, createdBy: state.authUser.uid, createdAt: serverTimestamp() }
+          : { type: 'child', parentId, name, createdBy: state.authUser.uid, createdAt: serverTimestamp() };
+        const createdRef = await addDoc(colRef('contactUnits'), payload);
+        showToast(`已新增${mode === 'parent' ? '母單位' : '子單位'}「${name}」`, 'success');
+
+        const returnToContact = state.contactUnitReturnToContact;
+        window.app.closeContactUnitModal();
+
+        if (returnToContact && mode === 'child') {
+          document.getElementById('contactParentSelect').value = parentId;
+          window.app.populateContactChildUnitSelect(parentId, createdRef.id, { id: createdRef.id, name });
+        } else if (mode === 'child') {
+          state.expandedContactParents.add(parentId);
+          state.expandedContactUnits.add(createdRef.id);
+        }
+      } catch (err) {
+        errBox.textContent = '儲存失敗：' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('contactForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const errBox = document.getElementById('contactFormError');
+      errBox.classList.add('hidden');
+
+      const editId = document.getElementById('contactEditId').value;
+      const parentId = document.getElementById('contactParentSelect').value;
+      const unitId = document.getElementById('contactChildUnitSelect').value;
+      const department = document.getElementById('contactDeptInput').value.trim();
+      const name = document.getElementById('contactNameInput').value.trim();
+      const phone = document.getElementById('contactPhoneInput').value.trim();
+      const mobile = document.getElementById('contactMobileInput').value.trim();
+      const email = document.getElementById('contactEmailInput').value.trim();
+      const projectName = document.getElementById('contactProjectNameInput').value.trim();
+      const filePath = document.getElementById('contactFilePathInput').value.trim();
+      const note = document.getElementById('contactNoteInput').value.trim();
+
+      if (!parentId || !unitId) {
+        errBox.textContent = '請選擇母單位與子單位（若無子單位請先點「＋ 快速新建子單位」）。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (!name) {
+        errBox.textContent = '請填寫聯絡人姓名。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const saveBtn = document.getElementById('contactSaveBtn');
+      saveBtn.disabled = true;
+      try {
+        const payload = {
+          parentId,
+          unitId,
+          department,
+          name,
+          phone,
+          mobile,
+          email,
+          projectName,
+          filePath,
+          note,
+          updatedBy: state.authUser.uid,
+          updatedAt: serverTimestamp(),
+        };
+        if (editId) {
+          await updateDoc(docRef('contacts', editId), payload);
+          showToast('已更新聯絡人資料', 'success');
+        } else {
+          payload.createdBy = state.authUser.uid;
+          payload.createdAt = serverTimestamp();
+          await addDoc(colRef('contacts'), payload);
+          showToast('已新增聯絡人', 'success');
+        }
+        state.expandedContactParents.add(parentId);
+        state.expandedContactUnits.add(unitId);
+        window.app.closeContactModal();
+      } catch (err) {
+        errBox.textContent = '儲存失敗：' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
     // ==================== 對外操作介面 window.app ====================
     window.app = {
       switchAuthTab(tab) {
@@ -5722,6 +6288,196 @@
           await deleteDoc(docRef('vehicleSchedules', editId));
           this.closeVehicleModal();
           showToast('已刪除用車登記', 'info');
+        } catch (err) {
+          showToast('刪除失敗：' + err.message, 'error');
+        }
+      },
+      refreshContactsListDom() {
+        const box = document.getElementById('contactsListContainer');
+        if (box) box.innerHTML = renderContactsListInnerHtml();
+      },
+      onContactSearchInput(val) {
+        state.contactSearch = val || '';
+        const clearBtn = document.getElementById('contactSearchClearBtn');
+        if (clearBtn) clearBtn.classList.toggle('hidden', !state.contactSearch);
+        this.refreshContactsListDom();
+      },
+      clearContactSearch() {
+        const inp = document.getElementById('contactSearchInput');
+        if (inp) {
+          inp.value = '';
+          inp.focus();
+        }
+        this.onContactSearchInput('');
+      },
+      toggleContactParent(parentId) {
+        if (state.expandedContactParents.has(parentId)) {
+          state.expandedContactParents.delete(parentId);
+        } else {
+          state.expandedContactParents.add(parentId);
+        }
+        this.refreshContactsListDom();
+      },
+      toggleContactUnit(unitId) {
+        if (state.expandedContactUnits.has(unitId)) {
+          state.expandedContactUnits.delete(unitId);
+        } else {
+          state.expandedContactUnits.add(unitId);
+        }
+        this.refreshContactsListDom();
+      },
+      toggleContactDetail(contactId) {
+        if (state.expandedContactDetails.has(contactId)) {
+          state.expandedContactDetails.delete(contactId);
+        } else {
+          state.expandedContactDetails.add(contactId);
+        }
+        this.refreshContactsListDom();
+      },
+      toggleAllContactDetailsInUnit(unitId, expand) {
+        state.contacts.filter(c => c.unitId === unitId).forEach(c => {
+          if (expand) state.expandedContactDetails.add(c.id);
+          else state.expandedContactDetails.delete(c.id);
+        });
+        this.refreshContactsListDom();
+      },
+      async copyContactFromEl(el, label = '內容') {
+        const text = el?.dataset?.copy || '';
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`已複製${label}：${text}`, 'success');
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast(`已複製${label}`, 'success');
+        }
+      },
+      openContactUnitModal(mode = 'child', presetParentId = '', returnToContact = false) {
+        state.contactUnitReturnToContact = Boolean(returnToContact);
+        document.getElementById('contactUnitFormError').classList.add('hidden');
+        document.getElementById('contactUnitNameInput').value = '';
+        const parents = getAllContactParents();
+        const sel = document.getElementById('contactUnitParentSelect');
+        sel.innerHTML = parents.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+        if (presetParentId && parents.some(p => p.id === presetParentId)) {
+          sel.value = presetParentId;
+        }
+        this.setContactUnitModalMode(mode);
+        document.getElementById('contactUnitModal').classList.remove('hidden');
+      },
+      closeContactUnitModal() {
+        state.contactUnitReturnToContact = false;
+        document.getElementById('contactUnitModal').classList.add('hidden');
+      },
+      setContactUnitModalMode(mode) {
+        state.contactUnitModalMode = mode === 'parent' ? 'parent' : 'child';
+        const isParent = state.contactUnitModalMode === 'parent';
+        document.getElementById('unitModeChildBtn').className = !isParent
+          ? 'py-1.5 text-xs font-semibold rounded-md bg-white text-[#4F46E5] shadow-sm transition'
+          : 'py-1.5 text-xs font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
+        document.getElementById('unitModeParentBtn').className = isParent
+          ? 'py-1.5 text-xs font-semibold rounded-md bg-white text-[#4F46E5] shadow-sm transition'
+          : 'py-1.5 text-xs font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
+        document.getElementById('contactUnitParentSelectWrap').classList.toggle('hidden', isParent);
+        document.getElementById('contactUnitNameLabel').innerHTML = isParent
+          ? '母單位名稱 <span class="text-red-500">*</span>'
+          : '子單位名稱 <span class="text-red-500">*</span>';
+        document.getElementById('contactUnitNameInput').placeholder = isParent
+          ? '例：嘉義縣政府、中央機關'
+          : '例：臺南市政府地政局、臺南市政府工務局';
+        this.renderExistingUnitsPreview();
+      },
+      renderExistingUnitsPreview() {
+        const isParent = state.contactUnitModalMode === 'parent';
+        const titleEl = document.getElementById('contactExistingUnitsTitle');
+        const listEl = document.getElementById('contactExistingUnitsList');
+        if (isParent) {
+          titleEl.textContent = '目前現有母單位：';
+          const parents = getAllContactParents();
+          listEl.innerHTML = parents.map(p => `<span class="px-2 py-0.5 rounded bg-white border border-gray-200">${escapeHtml(p.name)}</span>`).join('');
+        } else {
+          const parentId = document.getElementById('contactUnitParentSelect').value;
+          titleEl.textContent = '此母單位現有子單位：';
+          const units = getChildUnitsByParent(parentId);
+          listEl.innerHTML = units.length === 0
+            ? '<span class="text-gray-400">尚未建立子單位</span>'
+            : units.map(u => `<span class="px-2 py-0.5 rounded bg-white border border-gray-200">${escapeHtml(u.name)}</span>`).join('');
+        }
+      },
+      populateContactChildUnitSelect(parentId, selectedUnitId = '', pendingOption = null) {
+        const sel = document.getElementById('contactChildUnitSelect');
+        const list = [...getChildUnitsByParent(parentId)];
+        if (pendingOption && !list.some(u => u.id === pendingOption.id)) {
+          list.push(pendingOption);
+        }
+        if (list.length === 0) {
+          sel.innerHTML = '<option value="">（尚無子單位，請點右上方快速新建）</option>';
+          sel.value = '';
+        } else {
+          sel.innerHTML = '<option value="">請選擇子單位</option>' + list.map(u =>
+            `<option value="${u.id}" ${u.id === selectedUnitId ? 'selected' : ''}>${escapeHtml(u.name)}</option>`
+          ).join('');
+          if (selectedUnitId) sel.value = selectedUnitId;
+        }
+      },
+      onContactParentChange() {
+        const parentId = document.getElementById('contactParentSelect').value;
+        this.populateContactChildUnitSelect(parentId, '');
+      },
+      openQuickAddChildUnit() {
+        const parentId = document.getElementById('contactParentSelect').value;
+        this.openContactUnitModal('child', parentId, true);
+      },
+      openContactModal({ editId = '', parentId = '', unitId = '' } = {}) {
+        const rec = editId ? state.contacts.find(c => c.id === editId) : null;
+        document.getElementById('contactFormError').classList.add('hidden');
+        document.getElementById('contactEditId').value = rec ? rec.id : '';
+        document.getElementById('contactModalTitle').textContent = rec ? '編輯聯絡人' : '新建聯絡人';
+        document.getElementById('contactDeleteBtn').classList.toggle('hidden', !rec);
+
+        const parents = getAllContactParents();
+        const pSel = document.getElementById('contactParentSelect');
+        pSel.innerHTML = parents.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+        const targetParentId = rec ? rec.parentId : (parentId || (parents[0]?.id || ''));
+        pSel.value = targetParentId;
+
+        const targetUnitId = rec ? rec.unitId : (unitId || '');
+        this.populateContactChildUnitSelect(targetParentId, targetUnitId);
+
+        document.getElementById('contactDeptInput').value = rec ? (rec.department || '') : '';
+        document.getElementById('contactNameInput').value = rec ? (rec.name || '') : '';
+        document.getElementById('contactPhoneInput').value = rec ? (rec.phone || '') : '';
+        document.getElementById('contactMobileInput').value = rec ? (rec.mobile || '') : '';
+        document.getElementById('contactEmailInput').value = rec ? (rec.email || '') : '';
+        document.getElementById('contactProjectNameInput').value = rec ? (rec.projectName || '') : '';
+        document.getElementById('contactFilePathInput').value = rec ? (rec.filePath || '') : '';
+        document.getElementById('contactNoteInput').value = rec ? (rec.note || '') : '';
+
+        document.getElementById('contactModal').classList.remove('hidden');
+      },
+      closeContactModal() {
+        document.getElementById('contactModal').classList.add('hidden');
+      },
+      async deleteContact() {
+        const editId = document.getElementById('contactEditId').value;
+        if (!editId) return;
+        const rec = state.contacts.find(c => c.id === editId);
+        const { confirmed } = await showConfirmDialog({
+          title: '刪除聯絡人確認',
+          message: `確定要刪除聯絡人「${rec?.name || ''}」的資料嗎？刪除後無法復原。`,
+          confirmText: '確定刪除',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await deleteDoc(docRef('contacts', editId));
+          this.closeContactModal();
+          showToast('已刪除聯絡人', 'info');
         } catch (err) {
           showToast('刪除失敗：' + err.message, 'error');
         }

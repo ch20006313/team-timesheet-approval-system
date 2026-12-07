@@ -342,7 +342,7 @@
           <div class="relative">
             <label class="block text-xs font-semibold text-gray-700 mb-1.5">工作時數（小時，以 0.5 為單位）</label>
             <div class="relative">
-              <input type="text" id="entryHoursInput" autocomplete="off" inputmode="decimal"
+              <input type="text" id="entryHoursInput" autocomplete="off"
                 placeholder="點選整數 1-9 或直接輸入數字（例：輸入 1 出現 1 / 1.5）"
                 class="w-full px-3.5 py-2.5 pr-12 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
               <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">小時</span>
@@ -366,7 +366,7 @@
             <div class="relative">
               <label class="block text-xs font-semibold text-gray-700 mb-1.5">請假時數（小時，以 0.5 為單位）</label>
               <div class="relative">
-                <input type="text" id="leaveHoursInput" autocomplete="off" inputmode="decimal"
+                <input type="text" id="leaveHoursInput" autocomplete="off"
                   placeholder="點選 1-9 或輸入數字（例如：4）"
                   class="w-full px-3.5 py-2.5 pr-12 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
                 <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">小時</span>
@@ -417,7 +417,7 @@
           <!-- 當假別選擇「其他」時出現填寫欄（匯出對應 Excel V 欄） -->
           <div id="leaveOtherNoteWrap" class="hidden">
             <label class="block text-xs font-semibold text-gray-700 mb-1.5">其他假別說明（匯出至加班表 V 欄）</label>
-            <input type="text" id="leaveOtherNoteInput" maxlength="100" placeholder="請填寫其他休假事由或說明..."
+            <input type="text" id="leaveOtherNoteInput" lang="zh-TW" inputmode="text" maxlength="100" placeholder="請填寫其他休假事由或說明..."
               class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
           </div>
         </div>
@@ -425,7 +425,7 @@
         <!-- 工作工時備註（僅工作工時模式顯示） -->
         <div id="workNoteSection">
           <label class="block text-xs font-semibold text-gray-700 mb-1.5">備註（選填）</label>
-          <textarea id="entryNoteInput" rows="2" placeholder="填寫工作內容說明（例：現場勘查、簡報製作）"
+          <textarea id="entryNoteInput" lang="zh-TW" inputmode="text" rows="2" placeholder="填寫工作內容說明（例：現場勘查、簡報製作）"
             class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></textarea>
         </div>
 

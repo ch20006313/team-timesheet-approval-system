@@ -1607,8 +1607,10 @@
       const el = document.getElementById('initOverlay');
       if (el) el.classList.add('hidden');
     }
+    
+    let customConfirmResolver = null;
     let customConfirmCountdownTimer = null;
-
+    
     function showConfirmDialog({
       title = '系統提醒',
       message = '',
@@ -6905,9 +6907,9 @@
         if (!hasFullLeave && totalHours < 8) {
           warnings.push(`• 當日時數未滿 8 小時（目前工作 ${formatHoursShort(workHours)}${leaveHours > 0 ? `＋休假 ${formatHoursShort(leaveHours)}` : ''}）`);
         }
-        if (reasons.length > 0) {
+        if (warnings.length > 0) {
           const hasLeave = dayEntries.some(isLeaveEntry);
-          const isUnder8Hours = !hasFull && (workH + leaveH) < 8;
+          const isUnder8Hours = !hasFullLeave && totalHours < 8;
           const isUnder8NoLeave = isUnder8Hours && !hasLeave;
 
           let confirmBtnLabel = '確定';
@@ -6928,7 +6930,7 @@
 
           const { confirmed } = await showConfirmDialog({
             title: '送出日報提醒',
-            message: `${reasons.map(r => `• ${r}`).join('\n')}\n\n${actionHint}`,
+            message: `${warnings.join('\n')}\n\n${actionHint}`,
             confirmText: confirmBtnLabel,
             countdownSeconds: countdownSec,
           });

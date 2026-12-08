@@ -1607,7 +1607,8 @@
       const el = document.getElementById('initOverlay');
       if (el) el.classList.add('hidden');
     }
-    let customConfirmResolver = null;
+    let customConfirmCountdownTimer = null;
+
     function showConfirmDialog({
       title = '系統提醒',
       message = '',
@@ -1616,9 +1617,14 @@
       danger = false,
       checkboxLabel = '',
       checkboxDefault = false,
+      countdownSeconds = 0,
     } = {}) {
       return new Promise((resolve) => {
-        customConfirmResolver = resolve;
+        if (customConfirmCountdownTimer) {
+          clearInterval(customConfirmCountdownTimer);
+          customConfirmCountdownTimer = null;
+        }
+
         document.getElementById('customConfirmTitle').textContent = title;
         document.getElementById('customConfirmMessage').textContent = message;
 
@@ -1629,6 +1635,38 @@
         okBtn.className = danger
           ? 'px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold shadow-sm transition'
           : 'px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition';
+
+        const clearCountdown = () => {
+          if (customConfirmCountdownTimer) {
+            clearInterval(customConfirmCountdownTimer);
+            customConfirmCountdownTimer = null;
+          }
+          okBtn.disabled = false;
+          okBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          okBtn.textContent = confirmText;
+        };
+
+        customConfirmResolver = (result) => {
+          clearCountdown();
+          resolve(result);
+        };
+
+        if (countdownSeconds > 0) {
+          let remaining = Math.ceil(countdownSeconds);
+          okBtn.disabled = true;
+          okBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          okBtn.textContent = `${confirmText} (${remaining})`;
+          customConfirmCountdownTimer = setInterval(() => {
+            remaining -= 1;
+            if (remaining <= 0) {
+              clearCountdown();
+            } else {
+              okBtn.textContent = `${confirmText} (${remaining})`;
+            }
+          }, 1000);
+        } else {
+          clearCountdown();
+        }
 
         const cbWrap = document.getElementById('customConfirmCheckboxWrap');
         const cb = document.getElementById('customConfirmCheckbox');
@@ -2219,10 +2257,18 @@
         const h = dayEnts.filter(e => !isLeaveEntry(e)).reduce((s, e) => s + getEntryHours(e), 0);
         const hasFull = dayEnts.some(isFullDayLeave);
         const hasPartLeave = dayEnts.some(e => isLeaveEntry(e) && !isFullDayLeave(e));
+        const leaveH = hasFull ? 8 : dayEnts.filter(isLeaveEntry).reduce((s, e) => s + getEntryHours(e), 0);
+        const totalH = Math.round((h + leaveH) * 100) / 100;
         const st = getDayStatus(uid, d);
         const isSel = d === selDate;
         const isToday = d === today;
-        const dotColor = st === 'approved' ? 'bg-emerald-500' : st === 'submitted' ? 'bg-amber-500' : st === 'rejected' ? 'bg-red-500' : 'bg-gray-300';
+        const dotColor = st === 'approved'
+          ? 'bg-emerald-500'
+          : st === 'submitted'
+            ? 'bg-amber-500'
+            : st === 'rejected'
+              ? 'bg-red-500'
+              : (totalH > 0.5 ? 'bg-orange-500' : 'bg-gray-300');
         return `
           <button type="button" onclick="window.app.selectDailyDate('${d}')"
             class="flex flex-col items-center py-2.5 px-2 rounded-lg border transition text-center ${
@@ -5622,6 +5668,12 @@
           }
         });
 
+        let otDaysCount = 0;
+        let sumOtWithin2 = 0;
+        let sumOtOver2 = 0;
+        let sumOnlineOt = 0;
+        let sumLeaveHours = 0;
+
         const datesToList = [];
         for (let day = 1; day <= lastDay; day++) {
           const dateStr = `${year}-${pad2(month)}-${pad2(day)}`;
@@ -5632,6 +5684,20 @@
           const ot = calcDailyOvertime(dateStr, workH);
           const hasLeave = leaveMap.has(dateStr);
           const punchRec = pMap.get(dateStr) || null;
+
+          if (ot.totalOT > 0) {
+            otDaysCount += 1;
+            const dayWithin2 = Number(ot.within2 ?? ot.otWithin2 ?? ot.first2 ?? ot.under2 ?? ot.tier1 ?? Math.min(ot.totalOT, 2)) || 0;
+            const dayOver2 = Number(ot.over2 ?? ot.otOver2 ?? ot.after2 ?? ot.above2 ?? ot.tier2 ?? Math.max(0, ot.totalOT - 2)) || 0;
+            sumOtWithin2 = Math.round((sumOtWithin2 + dayWithin2) * 100) / 100;
+            sumOtOver2 = Math.round((sumOtOver2 + dayOver2) * 100) / 100;
+            sumOnlineOt = Math.round((sumOnlineOt + ot.totalOT) * 100) / 100;
+          }
+          if (hasLeave) {
+            const dayLeaveObj = leaveMap.get(dateStr) || {};
+            const dayLeaveH = Object.values(dayLeaveObj).reduce((acc, v) => acc + (Number(v) || 0), 0);
+            sumLeaveHours = Math.round((sumLeaveHours + dayLeaveH) * 100) / 100;
+          }
 
           if (isWeekday || ot.totalOT > 0 || hasLeave || punchRec) {
             const punchIn = punchRec ? (punchRec.punchIn || '') : '';
@@ -5736,6 +5802,47 @@
           if (item.isMissingIn) row.getCell(10).fill = lightOrangeFill;
           if (item.isMissingOut) row.getCell(11).fill = lightOrangeFill;
           if (item.isUncomputable || item.isOtMismatch) row.getCell(12).fill = lightOrangeFill;
+        });
+        // 新增月加班與休假統計彙總（對應畫面：加班天數、2小時內、超過2小時、線上加班、休假合計）
+        ws.addRow([]);
+        const fmtHourCell = (v) => (Number.isInteger(v) ? '0" h"' : '0.0#" h"');
+        const summaryCards = [
+          { startCol: 1,  endCol: 3,  label: '加班天數', value: otDaysCount,   numFmt: '0" 天"',                 bg: 'FFF9FAFB', color: 'FF111827' },
+          { startCol: 4,  endCol: 6,  label: '2小時內',  value: sumOtWithin2,  numFmt: fmtHourCell(sumOtWithin2),  bg: 'FFFFFBEB', color: 'FF92400E' },
+          { startCol: 7,  endCol: 9,  label: '超過2小時', value: sumOtOver2,    numFmt: fmtHourCell(sumOtOver2),    bg: 'FFFEF2F2', color: 'FFB91C1C' },
+          { startCol: 10, endCol: 12, label: '線上加班', value: sumOnlineOt,   numFmt: fmtHourCell(sumOnlineOt),   bg: 'FFEEF2FF', color: 'FF4338CA' },
+          { startCol: 13, endCol: 15, label: '休假合計', value: sumLeaveHours, numFmt: fmtHourCell(sumLeaveHours), bg: 'FFFFF7ED', color: 'FFC2410C' },
+        ];
+
+        const sumLabelRow = ws.addRow([]);
+        const sumValueRow = ws.addRow([]);
+        sumLabelRow.height = 20;
+        sumValueRow.height = 24;
+
+        summaryCards.forEach(card => {
+          ws.mergeCells(sumLabelRow.number, card.startCol, sumLabelRow.number, card.endCol);
+          ws.mergeCells(sumValueRow.number, card.startCol, sumValueRow.number, card.endCol);
+
+          const lblCell = sumLabelRow.getCell(card.startCol);
+          lblCell.value = card.label;
+          lblCell.font = { name: '新細明體', size: 10, bold: true, color: { argb: card.color } };
+          lblCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+          const valCell = sumValueRow.getCell(card.startCol);
+          valCell.value = card.value;
+          valCell.numFmt = card.numFmt;
+          valCell.font = { name: '新細明體', size: 12, bold: true, color: { argb: card.color } };
+          valCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+          const cardFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: card.bg } };
+          for (let c = card.startCol; c <= card.endCol; c++) {
+            const lc = sumLabelRow.getCell(c);
+            const vc = sumValueRow.getCell(c);
+            lc.fill = cardFill;
+            vc.fill = cardFill;
+            lc.border = thinBorder;
+            vc.border = thinBorder;
+          }
         });
 
         const lastDataRow = datesToList.length + 1;
@@ -6798,12 +6905,32 @@
         if (!hasFullLeave && totalHours < 8) {
           warnings.push(`• 當日時數未滿 8 小時（目前工作 ${formatHoursShort(workHours)}${leaveHours > 0 ? `＋休假 ${formatHoursShort(leaveHours)}` : ''}）`);
         }
-        if (warnings.length > 0) {
+        if (reasons.length > 0) {
+          const hasLeave = dayEntries.some(isLeaveEntry);
+          const isUnder8Hours = !hasFull && (workH + leaveH) < 8;
+          const isUnder8NoLeave = isUnder8Hours && !hasLeave;
+
+          let confirmBtnLabel = '確定';
+          let countdownSec = 0;
+          let actionHint = '點選「確定」仍將送出日報；點選「取消」可返回修改。';
+
+          if (isUnder8NoLeave) {
+            // 當日工時未滿 8 小時且無休假：維持「確定」，但須倒數 3 秒才能點選
+            confirmBtnLabel = '確定';
+            countdownSec = 3;
+            actionHint = '點選「確定」（需倒數 3 秒）仍將送出日報；點選「取消」可返回修改。';
+          } else if (hasLeave) {
+            // 有休假且觸發提醒（如工作 4h＋休假 3h 或僅登記休假）：改為「僅送出休假」
+            confirmBtnLabel = '僅送出休假';
+            countdownSec = 0;
+            actionHint = '點選「僅送出休假」仍將送出；點選「取消」可返回修改。';
+          }
+
           const { confirmed } = await showConfirmDialog({
             title: '送出日報提醒',
-            message: `${warnings.join('\n')}\n\n點選「確定」仍將送出日報；點選「取消」可返回修改。`,
-            confirmText: '確定',
-            cancelText: '取消',
+            message: `${reasons.map(r => `• ${r}`).join('\n')}\n\n${actionHint}`,
+            confirmText: confirmBtnLabel,
+            countdownSeconds: countdownSec,
           });
           if (!confirmed) return;
         }

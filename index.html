@@ -2829,7 +2829,7 @@
                             : 'text-gray-600';
                       return `
                         <th class="px-1.5 py-2.5 text-center text-xs font-semibold ${thBg}" ${hName ? `title="國定假日：${escapeHtml(hName)}"` : ''}>
-                          <div>週${WEEKDAY_LABELS[idx]}</div>
+                          <div>${getWeekdayLabel(d)}</div>
                           <div class="text-[11px] font-normal tabular-nums mt-0.5 ${isToday ? 'text-[#4F46E5] font-semibold' : hName ? 'text-rose-600 font-semibold' : 'text-gray-400'}">${d.slice(5).replace('-', '/')}</div>
                           ${hName ? `<div class="mt-0.5"><span class="inline-block px-1 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold leading-none max-w-full truncate">${escapeHtml(hName)}</span></div>` : ''}
                         </th>

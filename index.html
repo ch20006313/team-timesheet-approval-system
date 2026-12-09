@@ -345,10 +345,17 @@
               目前尚無指派給您的專案，請聯繫主管於「專案管理」進行配案。
             </p>
           </div>
-
+        
           <!-- 單一工時填選欄位＋0.5 智慧下拉選單 -->
           <div class="relative">
-            <label class="block text-xs font-semibold text-gray-700 mb-1.5">工作時數（小時，以 0.5 為單位）</label>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="block text-xs font-semibold text-gray-700">工作時數（小時）</label>
+              <label id="workMakeupPunchToggleWrap" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] cursor-pointer select-none">
+                <input type="checkbox" id="entryMakeupPunchCheckbox"
+                  class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
+                <span>補打卡</span>
+              </label>
+            </div>
             <div class="relative">
               <input type="text" id="entryHoursInput" autocomplete="off"
                 placeholder="點選整數 1-9 或直接輸入數字（例：輸入 1 出現 1 / 1.5）"
@@ -450,6 +457,21 @@
          ※ 起始時間預設 08:00，跨越 12:00–13:00 自動順延 1 小時午休；本起迄時間將自動作為加班統計上下班打卡紀錄。
        </div>
      </div>
+        <!-- 非台南駐點人員專屬：補打卡時間（勾選「補打卡」後顯示） -->
+        <div id="workMakeupPunchSection" class="hidden grid grid-cols-2 gap-3 p-3 rounded-lg bg-indigo-50/60 border border-indigo-200">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">上班補打卡</label>
+            <input type="time" id="entryMakeupPunchInInput"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">下班補打卡</label>
+            <input type="time" id="entryMakeupPunchOutInput"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div class="col-span-2 text-[11px] text-indigo-700">            
+          </div>
+        </div>
         <div id="workNoteSection">
           <label class="block text-xs font-semibold text-gray-700 mb-1.5">備註（選填）</label>
           <textarea id="entryNoteInput" lang="zh-TW" inputmode="text" rows="2" placeholder="填寫工作內容說明（例：現場勘查、簡報製作）"
@@ -1110,6 +1132,56 @@
           map.set(e.workDate, prev);
         });
       return map;
+    }
+    // 彙整非台南駐點人員「已核准」工時明細中的補打卡時間（同日多筆取最早鍵入之上班、最晚之下班）
+    function buildMakeupPunchMapFromEntries(uid, approvedEntries) {
+      const map = new Map();
+      const timeRe = /^\d{2}:\d{2}$/;
+      approvedEntries
+        .filter(e => e.userId === uid && !isLeaveEntry(e))
+        .forEach(e => {
+          const mi = String(e.makeupPunchIn || '').trim();
+          const mo = String(e.makeupPunchOut || '').trim();
+          const hasMi = timeRe.test(mi);
+          const hasMo = timeRe.test(mo);
+          if (!hasMi && !hasMo) return;
+          const prev = map.get(e.workDate) || { makeupIn: '', makeupOut: '' };
+          if (hasMi && (!prev.makeupIn || mi < prev.makeupIn)) prev.makeupIn = mi;
+          if (hasMo && (!prev.makeupOut || mo > prev.makeupOut)) prev.makeupOut = mo;
+          map.set(e.workDate, prev);
+        });
+      return map;
+    }
+
+    // 合併「匯入打卡」與「補打卡」：
+    // 1. 打卡該欄空白 → 以補打卡填入
+    // 2. 打卡與補打卡同時存在 → 保留打卡時間，並標記衝突（檢查錯誤）
+    function resolveEffectivePunchForDay(importedRec, makeupRec) {
+      const impIn = String(importedRec?.punchIn || '').trim();
+      const impOut = String(importedRec?.punchOut || '').trim();
+      const mkIn = String(makeupRec?.makeupIn || '').trim();
+      const mkOut = String(makeupRec?.makeupOut || '').trim();
+
+      const isConflictIn = Boolean(impIn && mkIn);
+      const isConflictOut = Boolean(impOut && mkOut);
+
+      const punchIn = impIn || mkIn || '';
+      const punchOut = impOut || mkOut || '';
+      const isMakeupIn = Boolean(!impIn && mkIn);
+      const isMakeupOut = Boolean(!impOut && mkOut);
+      const hasAnyPunch = Boolean(importedRec || makeupRec || punchIn || punchOut);
+
+      return {
+        punchIn,
+        punchOut,
+        makeupIn: mkIn,
+        makeupOut: mkOut,
+        isConflictIn,
+        isConflictOut,
+        isMakeupIn,
+        isMakeupOut,
+        hasAnyPunch,
+      };
     }
     const DEFAULT_CONTACT_PARENTS = [
       { id: 'parent_tainan', name: '臺南市政府', isDefault: true },
@@ -4492,20 +4564,21 @@
 
       return targetUsers.map(u => {
         const uName = getUserDisplayName(u);
+        const isOnsite = isTainanOnsiteUser(u);
         const dMap = userDailyWorkMap.get(u.id) || new Map();
         const lMap = userDailyLeaveMap.get(u.id) || new Map();
 
-        // ◀ 台南駐點（陳勻柔、陳瑞隆）改由已核准工時明細起迄時間作為上下班打卡；其餘成員取匯入打卡且僅保留已核准日期
-        const rawPMap = isTainanOnsiteUser(u)
+        const rawPMap = isOnsite
           ? buildOnsitePunchMapFromEntries(u.id, monthEntries)
           : getPunchMapForUserMonth(u, ymStr);
         const pMap = new Map();
         rawPMap.forEach((rec, dStr) => {
           if (isDayApproved(u.id, dStr)) pMap.set(dStr, rec);
         });
-        const hasMonthPunch = isTainanOnsiteUser(u) ? pMap.size > 0 : rawPMap.size > 0;
+        const makeupMap = isOnsite ? new Map() : buildMakeupPunchMapFromEntries(u.id, monthEntries);
+        const hasMonthPunch = isOnsite ? pMap.size > 0 : (rawPMap.size > 0 || makeupMap.size > 0);
 
-        const allDates = new Set([...dMap.keys(), ...lMap.keys(), ...pMap.keys()]);
+        const allDates = new Set([...dMap.keys(), ...lMap.keys(), ...pMap.keys(), ...makeupMap.keys()]);
         const dailyRows = [];
         let otDaysCount = 0;
         let within2Sum = 0;
@@ -4518,7 +4591,7 @@
         Array.from(allDates)
           .sort((a, b) => a.localeCompare(b))
           .forEach(workDate => {
-            if (!isDayApproved(u.id, workDate)) return; // ◀ 正確位置：放在 forEach 裡面第一行
+            if (!isDayApproved(u.id, workDate)) return;
 
             const totalH = Math.round((dMap.get(workDate) || 0) * 100) / 100;
             const ot = calcDailyOvertime(workDate, totalH);
@@ -4526,9 +4599,23 @@
             const dayLeaveHours = Math.round(leaves.reduce((s, l) => s + l.hours, 0) * 100) / 100;
             const hasFullLeave = leaves.some(l => l.isFullDay);
 
-            const punchRec = pMap.get(workDate) || null;
-            const punchIn = punchRec ? (punchRec.punchIn || '') : '';
-            const punchOut = punchRec ? (punchRec.punchOut || '') : '';
+            const importedRec = pMap.get(workDate) || null;
+            const makeupRec = makeupMap.get(workDate) || null;
+            const resolved = isOnsite
+              ? {
+                  punchIn: importedRec ? (importedRec.punchIn || '') : '',
+                  punchOut: importedRec ? (importedRec.punchOut || '') : '',
+                  makeupIn: '',
+                  makeupOut: '',
+                  isConflictIn: false,
+                  isConflictOut: false,
+                  isMakeupIn: false,
+                  isMakeupOut: false,
+                  hasAnyPunch: Boolean(importedRec),
+                }
+              : resolveEffectivePunchForDay(importedRec, makeupRec);
+
+            const { punchIn, punchOut, isConflictIn, isConflictOut, isMakeupIn, isMakeupOut, hasAnyPunch } = resolved;
             const punchMetrics = calcPunchMetrics(workDate, punchIn, punchOut);
 
             let isMissingIn = false;
@@ -4536,7 +4623,7 @@
             let isUncomputable = false;
             let isOtMismatch = false;
 
-            const shouldEvaluatePunch = Boolean(punchRec) || (hasMonthPunch && !hasFullLeave);
+            const shouldEvaluatePunch = hasAnyPunch || (hasMonthPunch && !hasFullLeave);
             if (shouldEvaluatePunch) {
               if (hasFullLeave && !punchIn && !punchOut) {
                 // 整天休假且未打卡屬正常情形，不標橘色
@@ -4550,10 +4637,10 @@
               }
             }
 
-            const hasAnomaly = isMissingIn || isMissingOut || isUncomputable || isOtMismatch;
+            const hasAnomaly = isMissingIn || isMissingOut || isUncomputable || isOtMismatch || isConflictIn || isConflictOut;
             if (hasAnomaly) anomalyCount += 1;
 
-            const shouldShow = Boolean(punchRec) || ot.totalOT > 0 || leaves.length > 0 || hasAnomaly;
+            const shouldShow = hasAnyPunch || ot.totalOT > 0 || leaves.length > 0 || hasAnomaly;
             if (shouldShow) {
               dailyRows.push({
                 workDate,
@@ -4568,6 +4655,10 @@
                 hasPunchRow: shouldEvaluatePunch,
                 punchIn,
                 punchOut,
+                isConflictIn,
+                isConflictOut,
+                isMakeupIn,
+                isMakeupOut,
                 punchMetrics,
                 isMissingIn,
                 isMissingOut,
@@ -4601,7 +4692,7 @@
           totalOT: totalOTSum,
           leaveDays: leaveDaysCount,
           leaveHours: leaveHoursSum,
-          punchDaysCount: pMap.size,
+          punchDaysCount: new Set([...pMap.keys(), ...makeupMap.keys()]).size,
           anomalyCount,
           dailyRows,
         };
@@ -4782,8 +4873,9 @@
                                 `).join('');
 
                             const orangeCls = 'bg-orange-100 text-orange-900 font-semibold';
-                            const inCellCls = r.isMissingIn ? orangeCls : 'text-gray-700';
-                            const outCellCls = r.isMissingOut ? orangeCls : 'text-gray-700';
+                            const redCls = 'bg-red-100 text-red-700 font-bold';
+                            const inCellCls = r.isConflictIn ? redCls : (r.isMissingIn ? orangeCls : 'text-gray-700');
+                            const outCellCls = r.isConflictOut ? redCls : (r.isMissingOut ? orangeCls : 'text-gray-700');
                             const pWorkCls = r.isUncomputable ? orangeCls : 'text-gray-700';
                             const pOtCls = (r.isUncomputable || r.isOtMismatch) ? orangeCls : 'text-emerald-700 font-semibold';
                             const tsOtCls = r.isOtMismatch ? orangeCls : 'font-bold text-[#4F46E5]';
@@ -4792,8 +4884,20 @@
                               ? `打卡加班(${formatNumClean(r.punchMetrics.punchOT)}h)與工時線上加班(${formatNumClean(r.totalOT)}h)不相符`
                               : (r.isUncomputable ? '上班或下班時間空白／異常，無法計算' : '');
 
-                            const inText = r.punchIn || (r.isMissingIn ? '空白' : '—');
-                            const outText = r.punchOut || (r.isMissingOut ? '空白' : '—');
+                            const inTip = r.isConflictIn
+                              ? '檢查錯誤：匯入打卡與上班補打卡同時存在（顯示打卡紀錄時間）'
+                              : (r.isMakeupIn ? '以「上班補打卡」時間自動填入' : (r.isMissingIn ? '上班時間空白' : ''));
+                            const outTip = r.isConflictOut
+                              ? '檢查錯誤：匯入打卡與下班補打卡同時存在（顯示打卡紀錄時間）'
+                              : (r.isMakeupOut ? '以「下班補打卡」時間自動填入' : (r.isMissingOut ? '下班時間空白' : ''));
+
+                            const inHtml = r.punchIn
+                              ? `<div>${escapeHtml(r.punchIn)}${r.isMakeupIn ? '<span class="ml-1 text-[10px] px-1 py-0.5 rounded bg-indigo-50 text-[#4F46E5] font-semibold">補</span>' : ''}</div>${r.isConflictIn ? '<div class="text-[11px] font-bold text-red-600 leading-tight mt-0.5">檢查錯誤</div>' : ''}`
+                              : (r.isMissingIn ? '空白' : '—');
+                            const outHtml = r.punchOut
+                              ? `<div>${escapeHtml(r.punchOut)}${r.isMakeupOut ? '<span class="ml-1 text-[10px] px-1 py-0.5 rounded bg-indigo-50 text-[#4F46E5] font-semibold">補</span>' : ''}</div>${r.isConflictOut ? '<div class="text-[11px] font-bold text-red-600 leading-tight mt-0.5">檢查錯誤</div>' : ''}`
+                              : (r.isMissingOut ? '空白' : '—');
+
                             const pWorkText = !r.hasPunchRow
                               ? '<span class="text-gray-300">—</span>'
                               : (r.hasFullLeave && !r.punchIn && !r.punchOut)
@@ -4812,8 +4916,8 @@
                             return `
                               <tr class="hover:bg-gray-50/60">
                                 <td class="px-4 py-2.5 tabular-nums text-gray-800 font-medium whitespace-nowrap">${r.workDate}（${r.weekday}）</td>
-                                <td class="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${inCellCls}" title="${r.isMissingIn ? '上班時間空白' : ''}">${inText}</td>
-                                <td class="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${outCellCls}" title="${r.isMissingOut ? '下班時間空白' : ''}">${outText}</td>
+                                <td class="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${inCellCls}" title="${escapeHtml(inTip)}">${inHtml}</td>
+                                <td class="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${outCellCls}" title="${escapeHtml(outTip)}">${outHtml}</td>
                                 <td class="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap ${pWorkCls}" title="${r.isUncomputable ? '因打卡空白無法計算上班時數' : ''}">${pWorkText}</td>
                                 <td class="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap ${pOtCls}" title="${escapeHtml(mismatchTip)}">${pOtText}</td>
                                 <td class="px-2.5 py-2.5 text-right tabular-nums text-gray-600 whitespace-nowrap">${r.workHours > 0 ? `${formatNumClean(r.workHours)} h` : '<span class="text-gray-300">—</span>'}</td>
@@ -5108,6 +5212,19 @@
    endEl.value = calcWorkEndTime(startEl.value, hoursEl.value);
  }
 
+    function syncWorkMakeupPunchUI() {
+      const cb = document.getElementById('entryMakeupPunchCheckbox');
+      const sec = document.getElementById('workMakeupPunchSection');
+      if (!cb || !sec) return;
+      const show = !isCurrentUserTainanOnsite() && state.entryModalMode === 'work' && cb.checked;
+      sec.classList.toggle('hidden', !show);
+      if (!cb.checked) {
+        const inEl = document.getElementById('entryMakeupPunchInInput');
+        const outEl = document.getElementById('entryMakeupPunchOutInput');
+        if (inEl) inEl.value = '';
+        if (outEl) outEl.value = '';
+      }
+    }
     function syncLeaveFullDayUI() {
       const checked = document.getElementById('leaveFullDayCheckbox').checked;
       document.getElementById('leavePartialFields').classList.toggle('hidden', checked);
@@ -5237,7 +5354,9 @@
       const leaveBtn = document.getElementById('modeLeaveBtn');
       const workSec = document.getElementById('workFieldsSection');
       const workNoteSec = document.getElementById('workNoteSection');
-      const workTimeSec = document.getElementById('workTimeRangeSection'); // ◀ 新增
+      const workTimeSec = document.getElementById('workTimeRangeSection');
+      const makeupToggleWrap = document.getElementById('workMakeupPunchToggleWrap'); // ◀ 新增
+      const makeupSec = document.getElementById('workMakeupPunchSection'); // ◀ 新增
       const leaveSec = document.getElementById('leaveFieldsSection');
       const saveBtn = document.getElementById('entrySaveBtn');
 
@@ -5246,7 +5365,9 @@
         workBtn.className = 'py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
         workSec.classList.add('hidden');
         workNoteSec.classList.add('hidden');
-        if (workTimeSec) workTimeSec.classList.add('hidden'); // ◀ 新增
+        if (workTimeSec) workTimeSec.classList.add('hidden');
+        if (makeupToggleWrap) makeupToggleWrap.classList.add('hidden'); // ◀ 新增
+        if (makeupSec) makeupSec.classList.add('hidden'); // ◀ 新增
         leaveSec.classList.remove('hidden');
         saveBtn.textContent = '儲存休假';
         syncLeaveFullDayUI();
@@ -5258,9 +5379,11 @@
         leaveSec.classList.add('hidden');
         workSec.classList.remove('hidden');
         workNoteSec.classList.remove('hidden');
-        const showWorkTime = isCurrentUserTainanOnsite(); // ◀ 新增
-        if (workTimeSec) workTimeSec.classList.toggle('hidden', !showWorkTime); // ◀ 新增
-        if (showWorkTime) updateWorkEndTimePreview(); // ◀ 新增
+        const isOnsite = isCurrentUserTainanOnsite();
+        if (workTimeSec) workTimeSec.classList.toggle('hidden', !isOnsite);
+        if (isOnsite) updateWorkEndTimePreview();
+        if (makeupToggleWrap) makeupToggleWrap.classList.toggle('hidden', isOnsite); // ◀ 新增（台南駐點隱藏）
+        syncWorkMakeupPunchUI(); // ◀ 新增
         saveBtn.textContent = '儲存工時';
       }
     }
@@ -5290,15 +5413,26 @@
 
       if (actualMode === 'work') {
         document.getElementById('entryHoursInput').value = editEntry ? formatNumClean(getEntryHours(editEntry)) : '';
-        const workStartEl = document.getElementById('entryWorkStartTimeInput'); // ◀ 新增
-        if (workStartEl) workStartEl.value = (editEntry && editEntry.workStartTime) ? editEntry.workStartTime : '08:00'; // ◀ 新增
+        const workStartEl = document.getElementById('entryWorkStartTimeInput');
+        if (workStartEl) workStartEl.value = (editEntry && editEntry.workStartTime) ? editEntry.workStartTime : '08:00';
+
+        // ◀ 新增：補打卡欄位回填（新增模式預設不打勾）
+        const mkIn = (editEntry && editEntry.makeupPunchIn) ? editEntry.makeupPunchIn : '';
+        const mkOut = (editEntry && editEntry.makeupPunchOut) ? editEntry.makeupPunchOut : '';
+        const mkCb = document.getElementById('entryMakeupPunchCheckbox');
+        const mkInEl = document.getElementById('entryMakeupPunchInInput');
+        const mkOutEl = document.getElementById('entryMakeupPunchOutInput');
+        if (mkCb) mkCb.checked = !isCurrentUserTainanOnsite() && Boolean(mkIn || mkOut);
+        if (mkInEl) mkInEl.value = mkIn;
+        if (mkOutEl) mkOutEl.value = mkOut;
+
         document.getElementById('leaveFullDayCheckbox').checked = false;
         document.getElementById('leaveHoursInput').value = '';
         document.getElementById('leaveStartTimeInput').value = '08:30';
         document.getElementById('leaveEndTimeDisplay').value = '';
         document.getElementById('leaveTypeSelect').value = '';
         document.getElementById('leaveOtherNoteInput').value = '';
-        updateWorkEndTimePreview(); // ◀ 新增
+        updateWorkEndTimePreview();
       } else {
         const isFull = editEntry ? isFullDayLeave(editEntry) : false;
         document.getElementById('leaveFullDayCheckbox').checked = isFull;
@@ -5307,10 +5441,16 @@
         document.getElementById('leaveTypeSelect').value = editEntry ? getLeaveTypeLabel(editEntry) : '';
         document.getElementById('leaveOtherNoteInput').value = editEntry ? getLeaveOtherNote(editEntry) : '';
         document.getElementById('entryHoursInput').value = '';
-        const workStartEl = document.getElementById('entryWorkStartTimeInput'); // ◀ 新增
-        const workEndEl = document.getElementById('entryWorkEndTimeInput'); // ◀ 新增
-        if (workStartEl) workStartEl.value = '08:00'; // ◀ 新增
-        if (workEndEl) workEndEl.value = ''; // ◀ 新增
+        const workStartEl = document.getElementById('entryWorkStartTimeInput');
+        const workEndEl = document.getElementById('entryWorkEndTimeInput');
+        if (workStartEl) workStartEl.value = '08:00';
+        if (workEndEl) workEndEl.value = '';
+        const mkCb = document.getElementById('entryMakeupPunchCheckbox');
+        const mkInEl = document.getElementById('entryMakeupPunchInInput');
+        const mkOutEl = document.getElementById('entryMakeupPunchOutInput');
+        if (mkCb) mkCb.checked = false;
+        if (mkInEl) mkInEl.value = '';
+        if (mkOutEl) mkOutEl.value = '';
         updateLeaveEndTimePreview();
       }
 
@@ -5326,6 +5466,7 @@
     }
 
     document.getElementById('leaveFullDayCheckbox').addEventListener('change', syncLeaveFullDayUI);
+    document.getElementById('entryMakeupPunchCheckbox')?.addEventListener('change', syncWorkMakeupPunchUI);
     document.getElementById('leaveTypeSelect').addEventListener('change', syncLeaveTypeUI);
     document.getElementById('leaveStartTimeInput').addEventListener('input', updateLeaveEndTimePreview);
  document.getElementById('entryWorkStartTimeInput')?.addEventListener('input', updateWorkEndTimePreview);
@@ -5400,6 +5541,14 @@
        errBox.classList.remove('hidden');
        return;
      }
+     const isMakeupChecked = !isOnsiteWork && Boolean(document.getElementById('entryMakeupPunchCheckbox')?.checked);
+     const makeupPunchIn = isMakeupChecked ? (document.getElementById('entryMakeupPunchInInput')?.value || '').trim() : '';
+     const makeupPunchOut = isMakeupChecked ? (document.getElementById('entryMakeupPunchOutInput')?.value || '').trim() : '';
+     if (isMakeupChecked && !makeupPunchIn && !makeupPunchOut) {
+       errBox.textContent = '已勾選補打卡，請至少填寫「上班補打卡」或「下班補打卡」其中一項時間，或取消勾選。';
+       errBox.classList.remove('hidden');
+       return;
+     }
         payload = {
           userId: uid,
           workDate,
@@ -5413,6 +5562,8 @@
           leaveEndTime: '',
           workStartTime,
        workEndTime,
+       makeupPunchIn,
+       makeupPunchOut,
           note,
           updatedAt: serverTimestamp(),
         };
@@ -5757,6 +5908,11 @@
         pattern: 'solid',
         fgColor: { argb: 'FFFFE4E6' },
       };
+      const conflictFill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFEE2E2' },
+      };
 
       const colLetters = [
         '', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
@@ -5772,7 +5928,7 @@
         const widths = [
           9, 15, 11,                    // A, B, C
           8, 8, 8, 8, 8, 8,             // D~I (hidden)
-          9, 9, 9,                      // J(上班), K(下班), L(加班)
+          14, 14, 9,                    // J(上班), K(下班), L(加班)
           9, 9, 9, 9, 9, 9, 9, 9, 9,    // M(公假1)~U(其他9)
           26                            // V(其他備註)
         ];
@@ -5841,6 +5997,10 @@
         let sumOtOver2 = 0;
         let sumOnlineOt = 0;
         let sumLeaveHours = 0;
+     const makeupMap = isTainanOnsiteUser(u)
+          ? new Map()
+          : buildMakeupPunchMapFromEntries(u.id, myMonthEntries);
+        const effectiveHasPunchWithMakeup = effectiveHasPunch || makeupMap.size > 0;
 
         const datesToList = [];
         for (let day = 1; day <= lastDay; day++) {
@@ -5852,7 +6012,19 @@
           const workH = approved ? (workMap.get(dateStr) || 0) : 0;
           const ot = approved ? calcDailyOvertime(dateStr, workH) : { within2: 0, over2: 0, totalOT: 0 };
           const hasLeave = approved && leaveMap.has(dateStr);
-          const punchRec = approved ? (effectivePunchMap.get(dateStr) || null) : null;
+          const importedPunchRec = approved ? (effectivePunchMap.get(dateStr) || null) : null;
+          const makeupRec = approved ? (makeupMap.get(dateStr) || null) : null;
+          const resolvedPunch = isTainanOnsiteUser(u)
+            ? {
+                punchIn: importedPunchRec ? (importedPunchRec.punchIn || '') : '',
+                punchOut: importedPunchRec ? (importedPunchRec.punchOut || '') : '',
+                makeupIn: '',
+                makeupOut: '',
+                isConflictIn: false,
+                isConflictOut: false,
+                hasAnyPunch: Boolean(importedPunchRec),
+              }
+            : resolveEffectivePunchForDay(importedPunchRec, makeupRec);
 
           if (ot.totalOT > 0) {
             otDaysCount += 1;
@@ -5868,18 +6040,17 @@
             sumLeaveHours = Math.round((sumLeaveHours + dayLeaveH) * 100) / 100;
           }
 
-          if (approved && (isWeekday || ot.totalOT > 0 || hasLeave || punchRec)) {
-            const punchIn = punchRec ? (punchRec.punchIn || '') : '';
-            const punchOut = punchRec ? (punchRec.punchOut || '') : '';
+          if (isWeekday || ot.totalOT > 0 || hasLeave || resolvedPunch.hasAnyPunch) {
+            const { punchIn, punchOut, makeupIn, makeupOut, isConflictIn, isConflictOut, hasAnyPunch } = resolvedPunch;
             const pm = calcPunchMetrics(dateStr, punchIn, punchOut);
-            const isFullLeave = fullLeaveDates.has(dateStr);
+            const isFullLeave = approved && fullLeaveDates.has(dateStr);
 
             let isMissingIn = false;
             let isMissingOut = false;
             let isUncomputable = false;
             let isOtMismatch = false;
 
-            if (approved && (punchRec || (effectiveHasPunch && !isFullLeave && !holidayName))) {
+            if (approved && (hasAnyPunch || (effectiveHasPunchWithMakeup && !isFullLeave && !holidayName))) {
               if (!((isFullLeave || holidayName) && !punchIn && !punchOut)) {
                 isMissingIn = !pm.hasIn;
                 isMissingOut = !pm.hasOut;
@@ -5896,6 +6067,10 @@
               otTotal: ot.totalOT,
               punchIn,
               punchOut,
+              makeupIn,
+              makeupOut,
+              isConflictIn,
+              isConflictOut,
               isMissingIn,
               isMissingOut,
               isUncomputable,
@@ -5967,9 +6142,27 @@
             noteCell.font = { name: '新細明體', size: 11, bold: true, color: { argb: 'FFBE123C' } };
           }
 
-          // 淺橘色標示空白／無法計算／加班不相符欄位
-          if (item.isMissingIn) row.getCell(10).fill = lightOrangeFill;
-          if (item.isMissingOut) row.getCell(11).fill = lightOrangeFill;
+          // 淺橘色標示空白／無法計算／加班不相符欄位；若打卡與補打卡同時存在則保留打卡時間並標示「檢查錯誤」
+          if (item.isConflictIn) {
+            const c10 = row.getCell(10);
+            c10.value = `${item.punchIn} 檢查錯誤`;
+            c10.fill = conflictFill;
+            c10.font = { name: '新細明體', size: 11, bold: true, color: { argb: 'FFDC2626' } };
+            c10.note = `檢查錯誤：匯入打卡（${item.punchIn}）與補打卡（${item.makeupIn}）同時存在`;
+          } else if (item.isMissingIn) {
+            row.getCell(10).fill = lightOrangeFill;
+          }
+
+          if (item.isConflictOut) {
+            const c11 = row.getCell(11);
+            c11.value = `${item.punchOut} 檢查錯誤`;
+            c11.fill = conflictFill;
+            c11.font = { name: '新細明體', size: 11, bold: true, color: { argb: 'FFDC2626' } };
+            c11.note = `檢查錯誤：匯入打卡（${item.punchOut}）與補打卡（${item.makeupOut}）同時存在`;
+          } else if (item.isMissingOut) {
+            row.getCell(11).fill = lightOrangeFill;
+          }
+
           if (item.isUncomputable || item.isOtMismatch) row.getCell(12).fill = lightOrangeFill;
         });
         // 新增月加班與休假統計彙總（對應畫面：加班天數、2小時內、超過2小時、線上加班、休假合計）

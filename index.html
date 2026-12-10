@@ -291,8 +291,8 @@
   </div>
 
   <!-- ========== 彈窗 1：新增／編輯工時明細與休假（防誤關：僅能點取消或儲存離開） ========== -->
-  <div id="entryModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
-    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-lg overflow-visible">
+  <div id="entryModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
         <div>
           <h3 id="entryModalTitle" class="text-lg font-bold text-gray-900">新增工時明細</h3>
@@ -300,7 +300,7 @@
         </div>
       </div>
 
-      <form id="entryForm" class="p-6 space-y-4">
+      <form id="entryForm" class="p-6 pb-0 space-y-4 overflow-y-auto flex-1">
         <input type="hidden" id="entryEditId" value="" />
 
         <!-- 模式切換：工作工時 / 休假 -->
@@ -321,49 +321,66 @@
         </div>
 
         <!-- 【工作工時欄位區】 -->
-        <div id="workFieldsSection" class="space-y-4">
-          <div class="relative">
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-            <label class="block text-xs font-semibold text-gray-700">專案名稱</label>
-            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] cursor-pointer select-none">
-              <input type="checkbox" id="entryShowAllProjectsCheckbox"
-                onchange="window.app.toggleEntryShowAllProjects(this.checked)"
-                class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
-              <span>全部案件</span>
-            </label>
-          </div>
-            <input type="hidden" id="entryProjectSelect" value="" />
-            <div class="relative">
-              <input type="text" id="entryProjectSearchInput" autocomplete="off"
-                placeholder="點選清單或輸入關鍵字搜尋專案..."
-                class="w-full px-3.5 py-2.5 pr-9 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
-              <button type="button" id="entryProjectClearBtn" onclick="window.app.clearEntryProjectInput()"
-                class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-1" title="清除">✕</button>
+        <div id="workFieldsSection" class="space-y-3">
+          <!-- 主專案卡片（格式比照 專案 2，內含專案名稱、工作時數與備註） -->
+          <div class="p-2.5 rounded-lg bg-gray-50/90 border border-gray-200 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2">
+                <label id="workPrimaryRowLabel" class="block text-xs font-semibold text-teal-700">專案名稱</label>
+                <button type="button" id="onsiteAddProjectRowBtn" onclick="window.app.addOnsiteProjectRow()"
+                  class="hidden px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-700 text-xs font-semibold transition">
+                  ＋ 添加專案
+                </button>
+              </div>
+              <div class="flex items-center gap-3">
+                <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] cursor-pointer select-none">
+                  <input type="checkbox" id="entryShowAllProjectsCheckbox"
+                    onchange="window.app.toggleEntryShowAllProjects(this.checked)"
+                    class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
+                  <span>全部案件</span>
+                </label>
+                <label id="workMakeupPunchToggleWrap" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] cursor-pointer select-none">
+                  <input type="checkbox" id="entryMakeupPunchCheckbox"
+                    class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
+                  <span>補打卡</span>
+                </label>
+              </div>
             </div>
-            <div id="projectDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-56 overflow-y-auto py-1"></div>
-            <p id="noAssignedProjectHint" class="hidden text-xs text-amber-600 mt-1">
-              目前尚無指派給您的專案，請聯繫主管於「專案管理」進行配案。
-            </p>
-          </div>
-        
-          <!-- 單一工時填選欄位＋0.5 智慧下拉選單 -->
-          <div class="relative">
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <label class="block text-xs font-semibold text-gray-700">工作時數（小時）</label>
-              <label id="workMakeupPunchToggleWrap" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] cursor-pointer select-none">
-                <input type="checkbox" id="entryMakeupPunchCheckbox"
-                  class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
-                <span>補打卡</span>
-              </label>
+
+            <div class="grid grid-cols-12 gap-2 items-start">
+              <div class="col-span-7 relative">
+                <input type="hidden" id="entryProjectSelect" value="" />
+                <div class="relative">
+                  <input type="text" id="entryProjectSearchInput" autocomplete="off" lang="zh-TW" inputmode="text"
+                    placeholder="輸入關鍵字或點選專案..."
+                    class="w-full px-3 py-2 pr-7 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+                  <button type="button" id="entryProjectClearBtn" onclick="window.app.clearEntryProjectInput()"
+                    class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-0.5" title="清除專案">✕</button>
+                </div>
+                <div id="projectDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-48 overflow-y-auto py-1"></div>
+              </div>
+              <div class="col-span-5 relative">
+                <div class="relative">
+                  <input type="text" id="entryHoursInput" autocomplete="off"
+                    placeholder="時數"
+                    class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+                  <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">小時</span>
+                </div>
+                <div id="hoursDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-48 overflow-y-auto py-1"></div>
+              </div>
             </div>
-            <div class="relative">
-              <input type="text" id="entryHoursInput" autocomplete="off"
-                placeholder="點選整數 1-9 或直接輸入數字（例：輸入 1 出現 1 / 1.5）"
-                class="w-full px-3.5 py-2.5 pr-12 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
-              <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">小時</span>
+            <p id="noAssignedProjectHint" class="hidden text-xs text-amber-600">目前尚無分配專案，可勾選上方「全部案件」選取其他專案。</p>
+
+            <!-- 主專案備註欄位 -->
+            <div id="workNoteSection">
+              <input type="text" id="entryNoteInput" lang="zh-TW" inputmode="text"
+                placeholder="備註（選填，例：現場勘查、簡報製作）"
+                class="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
             </div>
-            <div id="hoursDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-30 max-h-52 overflow-y-auto py-1"></div>
           </div>
+
+          <!-- 台南駐點人員專屬：點選「＋ 添加專案」後動態新增的專案與時數列 -->
+          <div id="onsiteExtraProjectsContainer" class="hidden space-y-2.5"></div>
         </div>
 
         <!-- 【休假欄位區】 -->
@@ -396,7 +413,10 @@
                   class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-gray-700 mb-1.5">結束時間（自動計算）</label>
+                <div class="flex items-center justify-between gap-1 mb-1.5">
+              <label class="block text-xs font-semibold text-gray-700">結束時間（自動計算）</label>
+              <span id="onsiteTotalHoursBadge" class="text-[11px] font-bold text-teal-700 tabular-nums"></span>
+            </div>
                 <input type="text" id="leaveEndTimeDisplay" readonly placeholder="填入時數與起始時間後顯示"
                   class="w-full px-3.5 py-2.5 border border-gray-200 bg-gray-100 text-gray-800 font-semibold rounded-lg text-sm tabular-nums cursor-not-allowed" />
               </div>
@@ -438,25 +458,28 @@
             class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
           </div>
         </div>
+        <!-- 台南駐點人員專屬：工作起始／結束時間（取代打卡紀錄） -->
+        <div id="workTimeRangeSection" class="hidden grid grid-cols-2 gap-3 p-3 rounded-lg bg-teal-50/70 border border-teal-200">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">起始時間 <span class="text-red-500">*</span></label>
+            <input type="time" id="entryWorkStartTimeInput" value="08:00"
+              oninput="window.app.updateWorkEndTimePreview()"
+              onchange="window.app.updateWorkEndTimePreview()"
+              class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+          <div>
+            <div class="flex items-center justify-between gap-1 mb-1.5">
+              <label class="block text-xs font-semibold text-gray-700">結束時間（自動計算）</label>
+              <span id="onsiteTotalHoursBadge" class="text-[11px] font-bold text-teal-700 tabular-nums"></span>
+            </div>
+            <input type="time" id="entryWorkEndTimeInput" readonly
+              class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 tabular-nums cursor-not-allowed" />
+          </div>
+          <div class="col-span-2 text-[11px] text-teal-700">
+            ※ 起始時間預設 08:00，跨越 12:00–13:30 自動順延 1.5 小時午休；本起迄時間將自動作為加班統計上下班打卡紀錄。
+          </div>
+        </div>
 
-        <!-- 工作工時備註（僅工作工時模式顯示） -->        
-     <div id="workTimeRangeSection" class="hidden grid grid-cols-2 gap-3 p-3 rounded-lg bg-teal-50/70 border border-teal-200">
-       <div>
-         <label class="block text-xs font-semibold text-gray-700 mb-1.5">起始時間 <span class="text-red-500">*</span></label>
-         <input type="time" id="entryWorkStartTimeInput" value="08:00"
-           oninput="window.app.updateWorkEndTimePreview()"
-           onchange="window.app.updateWorkEndTimePreview()"
-           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
-       </div>
-       <div>
-         <label class="block text-xs font-semibold text-gray-700 mb-1.5">結束時間（自動計算）</label>
-         <input type="time" id="entryWorkEndTimeInput" readonly
-           class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 tabular-nums cursor-not-allowed" />
-       </div>
-       <div class="col-span-2 text-[11px] text-teal-700">
-         ※ 起始時間預設 08:00，跨越 12:00–13:00 自動順延 1 小時午休；本起迄時間將自動作為加班統計上下班打卡紀錄。
-       </div>
-     </div>
         <!-- 非台南駐點人員專屬：補打卡時間（勾選「補打卡」後顯示） -->
         <div id="workMakeupPunchSection" class="hidden grid grid-cols-2 gap-3 p-3 rounded-lg bg-indigo-50/60 border border-indigo-200">
           <div>
@@ -469,18 +492,14 @@
             <input type="time" id="entryMakeupPunchOutInput"
               class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
           </div>
-          <div class="col-span-2 text-[11px] text-indigo-700">            
+          <div class="col-span-2 text-[11px] text-indigo-700">
+            ※ 可僅填寫上班或下班其中一項；若匯入打卡檔時該欄已有打卡紀錄，將保留打卡時間並提醒「檢查錯誤」。
           </div>
         </div>
-        <div id="workNoteSection">
-          <label class="block text-xs font-semibold text-gray-700 mb-1.5">備註（選填）</label>
-          <textarea id="entryNoteInput" lang="zh-TW" inputmode="text" rows="2" placeholder="填寫工作內容說明（例：現場勘查、簡報製作）"
-            class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></textarea>
-        </div>
-
+        
         <div id="entryFormError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
 
-        <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-gray-100">
+        <div class="sticky bottom-0 bg-white py-4 -mx-6 px-6 flex items-center justify-end gap-2.5 border-t border-gray-100 z-20">
           <button type="button" onclick="window.app.closeEntryModal()"
             class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
             取消
@@ -1338,6 +1357,9 @@
       projectsCategory: '估價',
       teamShowActions: false,
       entryModalMode: 'work',
+      onsitePrimaryEntryId: '',
+      onsiteInitialWorkEntryIds: [],
+      onsiteRedirectedFromAdd: false,
       deleteTargetUserId: null,
       deleteCountdownTimer: null,
       deleteProjectCountdownTimer: null,
@@ -4545,6 +4567,27 @@
 
       const userDailyWorkMap = new Map();
       const userDailyLeaveMap = new Map();
+      // 計算該年度 1/1 至所選月底的累計「已核准」休假時數（供換算今年休假總計天數）
+      const yearStart = `${ymStr.slice(0, 4)}-01-01`;
+      const userYtdLeaveHoursMap = new Map();
+      state.timeEntries
+        .filter(e =>
+          isLeaveEntry(e) &&
+          e.workDate >= yearStart &&
+          e.workDate <= end &&
+          userIdSet.has(e.userId) &&
+          isDayApproved(e.userId, e.workDate)
+        )
+        .forEach(e => {
+          const info = getLeaveInfo(e);
+          const hrs = info ? (Number(info.hours) || 0) : 0;
+          if (hrs > 0) {
+            userYtdLeaveHoursMap.set(
+              e.userId,
+              Math.round(((userYtdLeaveHoursMap.get(e.userId) || 0) + hrs) * 100) / 100
+            );
+          }
+        });
 
       monthEntries.forEach(e => {
         if (!isLeaveEntry(e)) {
@@ -4692,6 +4735,8 @@
           totalOT: totalOTSum,
           leaveDays: leaveDaysCount,
           leaveHours: leaveHoursSum,
+          ytdLeaveHours: userYtdLeaveHoursMap.get(u.id) || 0,
+          ytdLeaveDays: Math.round(((userYtdLeaveHoursMap.get(u.id) || 0) / 8) * 100) / 100,
           punchDaysCount: new Set([...pMap.keys(), ...makeupMap.keys()]).size,
           anomalyCount,
           dailyRows,
@@ -4837,6 +4882,10 @@
                         <span style="color:#C55A11;">休假合計：</span>
                         <strong class="text-sm tabular-nums" style="color:#C55A11;">${formatNumClean(person.leaveHours)} h</strong>
                       </div>
+                      <div class="px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200" title="統計區間：${ym.slice(0, 4)}-01-01 ～ ${ym}（已核准休假合計 ${formatNumClean(person.ytdLeaveHours)} h，每 8 小時折算 1 天）">
+                      <span class="text-teal-800">今年休假總計：</span>
+                      <strong class="text-sm tabular-nums text-teal-900">${formatNumClean(person.ytdLeaveDays)} 天</strong>
+                    </div>
                     </div>
                   </div>
 
@@ -5204,13 +5253,341 @@
       const hrs = document.getElementById('leaveHoursInput').value;
       document.getElementById('leaveEndTimeDisplay').value = calcLeaveEndTime(start, hrs);
     }
+    // 計算台南駐點目前表單中「主列＋所有額外添加專案列」的總工作時數
+    function getOnsiteTotalWorkHours() {
+      let total = 0;
+      const mainVal = parseFloat(document.getElementById('entryHoursInput')?.value);
+      if (!isNaN(mainVal) && mainVal > 0) total += mainVal;
+      document.querySelectorAll('#onsiteExtraProjectsContainer .onsite-extra-hours-input').forEach(inp => {
+        const v = parseFloat(inp.value);
+        if (!isNaN(v) && v > 0) total += v;
+      });
+      return Math.round(total * 100) / 100;
+    }
+
     function updateWorkEndTimePreview() {
-   const startEl = document.getElementById('entryWorkStartTimeInput');
-   const endEl = document.getElementById('entryWorkEndTimeInput');
-   const hoursEl = document.getElementById('entryHoursInput');
-   if (!startEl || !endEl || !hoursEl) return;
-   endEl.value = calcWorkEndTime(startEl.value, hoursEl.value);
- }
+      const startEl = document.getElementById('entryWorkStartTimeInput');
+      const endEl = document.getElementById('entryWorkEndTimeInput');
+      if (!startEl || !endEl) return;
+      const totalHours = getOnsiteTotalWorkHours();
+      endEl.value = totalHours > 0 ? calcWorkEndTime(startEl.value, totalHours) : '';
+      const sumBadge = document.getElementById('onsiteTotalHoursBadge');
+      if (sumBadge) {
+        sumBadge.textContent = totalHours > 0 ? `合計 ${formatNumClean(totalHours)}h` : '';
+      }
+    }
+
+    function clearOnsiteExtraProjectRows() {
+      const container = document.getElementById('onsiteExtraProjectsContainer');
+      if (!container) return;
+      container.innerHTML = '';
+      container.classList.add('hidden');
+    }
+
+    function renumberOnsiteProjectRows() {
+      const rows = document.querySelectorAll('#onsiteExtraProjectsContainer .onsite-extra-row');
+      rows.forEach((rowEl, idx) => {
+        const lbl = rowEl.querySelector('.onsite-row-label');
+        if (lbl) lbl.textContent = `專案 ${idx + 2}`;
+      });
+    }
+
+    function addOnsiteProjectRow({ entryId = '', projectId = '', hours = '', note = '' } = {}) {
+      const container = document.getElementById('onsiteExtraProjectsContainer');
+      if (!container) return;
+      container.classList.remove('hidden');
+
+      const pickedProj = projectId ? getProjectById(projectId) : null;
+      const rowEl = document.createElement('div');
+      rowEl.className = 'onsite-extra-row p-2.5 rounded-lg bg-gray-50/90 border border-gray-200 space-y-1.5';
+      rowEl.dataset.entryId = entryId || '';
+      rowEl.dataset.origNote = note || '';
+
+      rowEl.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-teal-700 onsite-row-label">額外專案</span>
+          <button type="button" class="onsite-remove-row-btn text-xs text-gray-400 hover:text-red-600 font-medium px-1 transition" title="移除此專案列">✕ 移除</button>
+        </div>
+        <div class="grid grid-cols-12 gap-2 items-start">
+          <div class="col-span-7 relative">
+            <input type="hidden" class="onsite-extra-project-id" value="${escapeHtml(pickedProj ? pickedProj.id : (projectId || ''))}" />
+            <div class="relative">
+              <input type="text" autocomplete="off" lang="zh-TW" inputmode="text"
+                value="${escapeHtml(pickedProj ? (pickedProj.name || '') : '')}"
+                placeholder="輸入關鍵字或點選專案..."
+                class="onsite-extra-project-search w-full px-3 py-2 pr-7 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+              <button type="button" class="onsite-extra-project-clear ${pickedProj ? '' : 'hidden'} absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-0.5" title="清除專案">✕</button>
+            </div>
+            <div class="onsite-extra-project-dd hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-48 overflow-y-auto py-1"></div>
+          </div>
+          <div class="col-span-5 relative">
+            <div class="relative">
+              <input type="text" autocomplete="off"
+                value="${escapeHtml(hours !== '' && hours !== null && hours !== undefined ? String(hours) : '')}"
+                placeholder="時數"
+                class="onsite-extra-hours-input w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">小時</span>
+            </div>
+            <div class="onsite-extra-hours-dd hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-48 overflow-y-auto py-1"></div>
+          </div>
+        </div>
+        <div>
+          <input type="text" lang="zh-TW" inputmode="text"
+            value="${escapeHtml(note || '')}"
+            placeholder="備註（選填，例：現場勘查、簡報製作）"
+            class="onsite-extra-note-input w-full px-3 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+        </div>
+      `;
+
+      container.appendChild(rowEl);
+      renumberOnsiteProjectRows();
+
+      // 綁定此列的「專案關鍵字搜尋下拉選單」（同步遵守「全部案件」勾選狀態）
+      const hiddenEl = rowEl.querySelector('.onsite-extra-project-id');
+      const inputEl = rowEl.querySelector('.onsite-extra-project-search');
+      const clearBtn = rowEl.querySelector('.onsite-extra-project-clear');
+      const ddEl = rowEl.querySelector('.onsite-extra-project-dd');
+
+      const getRowOptions = () => {
+        const showAll = Boolean(document.getElementById('entryShowAllProjectsCheckbox')?.checked);
+        const list = [...getEntryModalProjects(showAll)];
+        const curId = hiddenEl.value;
+        if (curId && !list.some(p => p.id === curId)) {
+          const oldP = getProjectById(curId);
+          if (oldP) list.push(oldP);
+        }
+        return list;
+      };
+
+      const renderProjList = (showAllIfSelected = false) => {
+        const opts = getRowOptions();
+        const raw = inputEl.value.trim();
+        const kw = raw.toLowerCase();
+        const selectedObj = hiddenEl.value ? opts.find(p => p.id === hiddenEl.value) : null;
+        const list = (showAllIfSelected && selectedObj && raw === selectedObj.name)
+          ? opts
+          : opts.filter(p => !kw || (p.name || '').toLowerCase().includes(kw));
+
+        if (list.length === 0) {
+          ddEl.innerHTML = '<div class="px-3 py-2 text-xs text-gray-400">查無符合關鍵字的專案</div>';
+        } else {
+          ddEl.innerHTML = list.map(p => `
+            <button type="button" data-pid="${p.id}"
+              class="w-full text-left px-3 py-1.5 text-sm hover:bg-[#EEF2FF] hover:text-[#4F46E5] flex items-start gap-2 transition ${p.id === hiddenEl.value ? 'bg-[#EEF2FF]/70 text-[#4F46E5] font-semibold' : 'text-gray-800'}">
+              <span class="w-2 h-2 rounded-full shrink-0 mt-1.5" style="background:${escapeHtml(p.color || '#4F46E5')}"></span>
+              <span class="whitespace-normal break-words leading-snug">${escapeHtml(p.name)}</span>
+            </button>
+          `).join('');
+        }
+        ddEl.classList.remove('hidden');
+      };
+
+      inputEl.addEventListener('focus', () => renderProjList(true));
+      inputEl.addEventListener('click', () => renderProjList(true));
+      inputEl.addEventListener('input', () => {
+        const raw = inputEl.value.trim();
+        clearBtn.classList.toggle('hidden', !raw);
+        const exact = getRowOptions().find(p => (p.name || '').trim() === raw);
+        hiddenEl.value = exact ? exact.id : '';
+        renderProjList(false);
+      });
+      inputEl.addEventListener('blur', () => {
+        setTimeout(() => ddEl.classList.add('hidden'), 150);
+      });
+
+      clearBtn.addEventListener('click', () => {
+        hiddenEl.value = '';
+        inputEl.value = '';
+        clearBtn.classList.add('hidden');
+        inputEl.focus();
+      });
+
+      ddEl.addEventListener('mousedown', (ev) => {
+        const btn = ev.target.closest('button[data-pid]');
+        if (!btn) return;
+        ev.preventDefault();
+        const pid = btn.getAttribute('data-pid');
+        const p = getRowOptions().find(x => x.id === pid);
+        if (p) {
+          hiddenEl.value = p.id;
+          inputEl.value = p.name || '';
+          clearBtn.classList.remove('hidden');
+        }
+        ddEl.classList.add('hidden');
+      });
+
+      // 綁定此列的「工作時數下拉選單與即時加總重算」
+      const hrsInput = rowEl.querySelector('.onsite-extra-hours-input');
+      const hrsDd = rowEl.querySelector('.onsite-extra-hours-dd');
+      setupSmartHoursDropdown(hrsInput, hrsDd, updateWorkEndTimePreview);
+      hrsInput.addEventListener('input', updateWorkEndTimePreview);
+      hrsInput.addEventListener('change', updateWorkEndTimePreview);
+
+      // 綁定「移除此列」按鈕
+      rowEl.querySelector('.onsite-remove-row-btn').addEventListener('click', () => {
+        rowEl.remove();
+        renumberOnsiteProjectRows();
+        if (container.children.length === 0) container.classList.add('hidden');
+        updateWorkEndTimePreview();
+      });
+
+      updateWorkEndTimePreview();
+    }
+
+    // 全體成員多專案批次儲存（台南駐點計算並寫入起迄時間；其餘成員保留並寫入補打卡時間）
+    async function saveOnsiteMultiWorkEntries({ uid, workDate, editId, errBox }) {
+      if (hasFullDayLeaveOnDate(uid, workDate, null)) {
+        errBox.textContent = `${workDate} 已登記整天休假，無法再新增工作工時。`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const resolveProjectId = (hiddenVal, typedName) => {
+        if (hiddenVal) return hiddenVal;
+        const name = String(typedName || '').trim();
+        if (!name) return '';
+        const exact = (state.entryProjectOptions || []).find(p => (p.name || '').trim() === name)
+          || state.projects.find(p => !p.archived && (p.name || '').trim() === name);
+        return exact ? exact.id : '';
+      };
+
+      const rowsToSave = [];
+
+      // 1. 檢核第 1 列（專案 1）
+      const mainProjectId = resolveProjectId(
+        document.getElementById('entryProjectSelect')?.value,
+        document.getElementById('entryProjectSearchInput')?.value
+      );
+      if (!mainProjectId) {
+        errBox.textContent = '請從下拉清單中點選有效的專案名稱（專案 1）。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      const mainChk = validateHalfHourValue(document.getElementById('entryHoursInput')?.value);
+      if (!mainChk.ok) {
+        errBox.textContent = `專案 1：${mainChk.msg}`;
+        errBox.classList.remove('hidden');
+        return;
+      }
+      rowsToSave.push({
+        entryId: state.onsitePrimaryEntryId || editId || '',
+        projectId: mainProjectId,
+        hours: mainChk.value,
+        note: (document.getElementById('entryNoteInput')?.value || '').trim(),
+      });
+
+      // 2. 檢核所有額外添加的專案列（完全空白者自動略過；填一半者提示補齊）
+      const extraRowEls = Array.from(document.querySelectorAll('#onsiteExtraProjectsContainer .onsite-extra-row'));
+      for (let i = 0; i < extraRowEls.length; i++) {
+        const rowEl = extraRowEls[i];
+        const rowNum = i + 2;
+        const rawPid = rowEl.querySelector('.onsite-extra-project-id')?.value || '';
+        const rawPName = (rowEl.querySelector('.onsite-extra-project-search')?.value || '').trim();
+        const rawHrs = (rowEl.querySelector('.onsite-extra-hours-input')?.value || '').trim();
+        const rawNote = (rowEl.querySelector('.onsite-extra-note-input')?.value || '').trim();
+
+        if (!rawPid && !rawPName && !rawHrs && !rawNote) {
+          continue; // 完全空白列直接略過
+        }
+        const pid = resolveProjectId(rawPid, rawPName);
+        if (!pid) {
+          errBox.textContent = `專案 ${rowNum}：請從下拉清單中點選有效的專案名稱。`;
+          errBox.classList.remove('hidden');
+          return;
+        }
+        const chk = validateHalfHourValue(rawHrs);
+        if (!chk.ok) {
+          errBox.textContent = `專案 ${rowNum}：${chk.msg}`;
+          errBox.classList.remove('hidden');
+          return;
+        }
+        rowsToSave.push({
+          entryId: rowEl.dataset.entryId || '',
+          projectId: pid,
+          hours: chk.value,
+          note: rawNote,
+        });
+      }
+
+      // 3. 依身份分別處理「台南駐點起迄時間」或「其餘成員補打卡時間」
+      const totalHours = Math.round(rowsToSave.reduce((s, r) => s + r.hours, 0) * 100) / 100;
+      const isOnsite = isCurrentUserTainanOnsite();
+
+      let workStartTime = '';
+      let workEndTime = '';
+      let makeupPunchIn = '';
+      let makeupPunchOut = '';
+
+      if (isOnsite) {
+        workStartTime = (document.getElementById('entryWorkStartTimeInput')?.value || '08:00').trim();
+        workEndTime = calcWorkEndTime(workStartTime, totalHours);
+        if (!workStartTime || !workEndTime) {
+          errBox.textContent = '請填寫正確的起始時間與工時，以自動計算結束時間。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+      } else {
+        const isMakeupChecked = Boolean(document.getElementById('entryMakeupPunchCheckbox')?.checked);
+        makeupPunchIn = isMakeupChecked ? (document.getElementById('entryMakeupPunchInInput')?.value || '').trim() : '';
+        makeupPunchOut = isMakeupChecked ? (document.getElementById('entryMakeupPunchOutInput')?.value || '').trim() : '';
+        if (isMakeupChecked && !makeupPunchIn && !makeupPunchOut) {
+          errBox.textContent = '已勾選補打卡，請至少填寫「上班補打卡」或「下班補打卡」其中一項時間，或取消勾選。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+      }
+
+      const saveBtn = document.getElementById('entrySaveBtn');
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        const keptIds = new Set(rowsToSave.map(r => r.entryId).filter(Boolean));
+        const removedIds = (state.onsiteInitialWorkEntryIds || []).filter(id => !keptIds.has(id));
+
+        for (const r of rowsToSave) {
+          const payload = {
+            userId: uid,
+            workDate,
+            weekStart: getWeekStart(workDate),
+            entryType: 'work',
+            projectId: r.projectId,
+            hours: r.hours,
+            minutes: Math.round(r.hours * 60),
+            leaveFullDay: false,
+            leaveStartTime: '',
+            leaveEndTime: '',
+            workStartTime,
+            workEndTime,
+            makeupPunchIn,
+            makeupPunchOut,
+            note: r.note,
+            updatedAt: serverTimestamp(),
+          };
+          if (r.entryId) {
+            await updateDoc(docRef('timeEntries', r.entryId), payload);
+          } else {
+            payload.createdAt = serverTimestamp();
+            await addDoc(colRef('timeEntries'), payload);
+          }
+        }
+
+        if (removedIds.length > 0) {
+          await Promise.all(removedIds.map(id => deleteDoc(docRef('timeEntries', id))));
+        }
+
+        closeEntryModal();
+        showToast(
+          isOnsite
+            ? `已儲存 ${workDate} 工時明細（共 ${rowsToSave.length} 筆，合計 ${formatNumClean(totalHours)}h，${workStartTime}–${workEndTime}）`
+            : `已儲存 ${workDate} 工時明細（共 ${rowsToSave.length} 筆，合計 ${formatNumClean(totalHours)}h）`,
+          'success'
+        );
+      } catch (err) {
+        errBox.textContent = '儲存失敗：' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
 
     function syncWorkMakeupPunchUI() {
       const cb = document.getElementById('entryMakeupPunchCheckbox');
@@ -5355,8 +5732,10 @@
       const workSec = document.getElementById('workFieldsSection');
       const workNoteSec = document.getElementById('workNoteSection');
       const workTimeSec = document.getElementById('workTimeRangeSection');
-      const makeupToggleWrap = document.getElementById('workMakeupPunchToggleWrap'); // ◀ 新增
-      const makeupSec = document.getElementById('workMakeupPunchSection'); // ◀ 新增
+      const onsiteAddBtn = document.getElementById('onsiteAddProjectRowBtn');
+      const onsiteExtraWrap = document.getElementById('onsiteExtraProjectsContainer');
+      const makeupToggleWrap = document.getElementById('workMakeupPunchToggleWrap');
+      const makeupSec = document.getElementById('workMakeupPunchSection');
       const leaveSec = document.getElementById('leaveFieldsSection');
       const saveBtn = document.getElementById('entrySaveBtn');
 
@@ -5364,10 +5743,16 @@
         leaveBtn.className = 'py-2 text-sm font-semibold rounded-md bg-white text-[#4F46E5] shadow-sm transition';
         workBtn.className = 'py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
         workSec.classList.add('hidden');
-        workNoteSec.classList.add('hidden');
+        if (workNoteSec) workNoteSec.classList.add('hidden');
         if (workTimeSec) workTimeSec.classList.add('hidden');
-        if (makeupToggleWrap) makeupToggleWrap.classList.add('hidden'); // ◀ 新增
-        if (makeupSec) makeupSec.classList.add('hidden'); // ◀ 新增
+        if (onsiteAddBtn) onsiteAddBtn.classList.add('hidden');
+        if (onsiteExtraWrap) onsiteExtraWrap.classList.add('hidden');
+        if (makeupToggleWrap) makeupToggleWrap.classList.add('hidden');
+        if (makeupSec) makeupSec.classList.add('hidden');
+        if (state.onsiteRedirectedFromAdd) {
+          const editIdEl = document.getElementById('entryEditId') || document.querySelector('#entryForm > input[type="hidden"]');
+          if (editIdEl) editIdEl.value = '';
+        }
         leaveSec.classList.remove('hidden');
         saveBtn.textContent = '儲存休假';
         syncLeaveFullDayUI();
@@ -5378,12 +5763,30 @@
         leaveBtn.className = 'py-2 text-sm font-medium rounded-md text-gray-600 hover:text-gray-900 transition';
         leaveSec.classList.add('hidden');
         workSec.classList.remove('hidden');
-        workNoteSec.classList.remove('hidden');
+        if (workNoteSec) workNoteSec.classList.remove('hidden');
+
         const isOnsite = isCurrentUserTainanOnsite();
+        // 全體成員皆顯示「專案 1」與「＋ 添加專案」及額外專案列
+        if (onsiteAddBtn) onsiteAddBtn.classList.remove('hidden');
+        const primaryLbl = document.getElementById('workPrimaryRowLabel');
+        if (primaryLbl) {
+          primaryLbl.textContent = '專案 1';
+          primaryLbl.className = 'block text-xs font-semibold text-teal-700';
+        }
+        if (onsiteExtraWrap) {
+          onsiteExtraWrap.classList.toggle('hidden', onsiteExtraWrap.children.length === 0);
+        }
+
+        // 僅台南駐點顯示「起始／結束時間」；其餘成員顯示「補打卡」
         if (workTimeSec) workTimeSec.classList.toggle('hidden', !isOnsite);
+        if (makeupToggleWrap) makeupToggleWrap.classList.toggle('hidden', isOnsite);
+
+        if (state.onsiteRedirectedFromAdd && state.onsitePrimaryEntryId) {
+          const editIdEl = document.getElementById('entryEditId') || document.querySelector('#entryForm > input[type="hidden"]');
+          if (editIdEl) editIdEl.value = state.onsitePrimaryEntryId;
+        }
         if (isOnsite) updateWorkEndTimePreview();
-        if (makeupToggleWrap) makeupToggleWrap.classList.toggle('hidden', isOnsite); // ◀ 新增（台南駐點隱藏）
-        syncWorkMakeupPunchUI(); // ◀ 新增
+        syncWorkMakeupPunchUI();
         saveBtn.textContent = '儲存工時';
       }
     }
@@ -5408,23 +5811,92 @@
       document.getElementById('entryNoteInput').value = editEntry ? getEntryNote(editEntry) : '';
 
       const actualMode = editEntry ? (isLeaveEntry(editEntry) ? 'leave' : 'work') : mode;
-      populateEntryProjectDropdown(editEntry ? (editEntry.projectId || '') : projectId);
       populateLeaveProxyDropdown(editEntry ? (editEntry.leaveProxyId || '') : '');
+      clearOnsiteExtraProjectRows();
+      state.onsitePrimaryEntryId = '';
+      state.onsiteInitialWorkEntryIds = [];
+      state.onsiteRedirectedFromAdd = false;
 
       if (actualMode === 'work') {
-        document.getElementById('entryHoursInput').value = editEntry ? formatNumClean(getEntryHours(editEntry)) : '';
-        const workStartEl = document.getElementById('entryWorkStartTimeInput');
-        if (workStartEl) workStartEl.value = (editEntry && editEntry.workStartTime) ? editEntry.workStartTime : '08:00';
+        const isOnsite = isCurrentUserTainanOnsite();
+        const dateEl = document.getElementById('entryDateInput') || document.querySelector('#entryForm input[type="date"]');
+        const modalWorkDate = (editEntry && editEntry.workDate) || (dateEl ? dateEl.value : '') || state.selectedDate || getTodayStr();
+        const dayWorkEntries = getMyEntries().filter(e => e.workDate === modalWorkDate && !isLeaveEntry(e));
 
-        // ◀ 新增：補打卡欄位回填（新增模式預設不打勾）
-        const mkIn = (editEntry && editEntry.makeupPunchIn) ? editEntry.makeupPunchIn : '';
-        const mkOut = (editEntry && editEntry.makeupPunchOut) ? editEntry.makeupPunchOut : '';
+        if (!editEntry && dayWorkEntries.length > 0) {
+          // 全體成員適用：當日已有工時時點選「新增工時」→ 進入編輯並視為點選一次「添加專案」
+          const primaryEntry = dayWorkEntries[0];
+          const extraExisting = dayWorkEntries.slice(1);
+          state.onsitePrimaryEntryId = primaryEntry.id;
+          state.onsiteInitialWorkEntryIds = dayWorkEntries.map(e => e.id);
+          state.onsiteRedirectedFromAdd = true;
+
+          const editIdEl = document.getElementById('entryEditId') || document.querySelector('#entryForm > input[type="hidden"]');
+          if (editIdEl) editIdEl.value = primaryEntry.id;
+          const titleEl = document.getElementById('entryModalTitle') || document.querySelector('#entryModal h3');
+          if (titleEl) titleEl.textContent = '編輯工時明細';
+          const noteEl = document.getElementById('entryNoteInput');
+          if (noteEl) noteEl.value = getEntryNote(primaryEntry);
+
+          populateEntryProjectDropdown(primaryEntry.projectId || '');
+          document.getElementById('entryHoursInput').value = formatNumClean(getEntryHours(primaryEntry));
+          if (isOnsite) {
+            const workStartEl = document.getElementById('entryWorkStartTimeInput');
+            const existStart = primaryEntry.workStartTime || (dayWorkEntries.find(e => e.workStartTime)?.workStartTime) || '08:00';
+            if (workStartEl) workStartEl.value = existStart;
+          }
+
+          extraExisting.forEach(e => {
+            addOnsiteProjectRow({
+              entryId: e.id,
+              projectId: e.projectId || '',
+              hours: formatNumClean(getEntryHours(e)),
+              note: getEntryNote(e),
+            });
+          });
+          // 自動新增一列空白專案（視為點選一次「添加專案」）
+          addOnsiteProjectRow({ projectId: projectId || '' });
+        } else {
+          populateEntryProjectDropdown(editEntry ? (editEntry.projectId || '') : projectId);
+          document.getElementById('entryHoursInput').value = editEntry ? formatNumClean(getEntryHours(editEntry)) : '';
+          if (isOnsite) {
+            const workStartEl = document.getElementById('entryWorkStartTimeInput');
+            const existStart = (editEntry && editEntry.workStartTime)
+              || (dayWorkEntries.find(e => e.workStartTime)?.workStartTime)
+              || '08:00';
+            if (workStartEl) workStartEl.value = existStart;
+          }
+
+          if (editEntry) {
+            // 點選「編輯」既有工時：同步載入當日其餘已填工時列
+            state.onsitePrimaryEntryId = editEntry.id;
+            state.onsiteInitialWorkEntryIds = dayWorkEntries.length > 0 ? dayWorkEntries.map(e => e.id) : [editEntry.id];
+            dayWorkEntries
+              .filter(e => e.id !== editEntry.id)
+              .forEach(e => {
+                addOnsiteProjectRow({
+                  entryId: e.id,
+                  projectId: e.projectId || '',
+                  hours: formatNumClean(getEntryHours(e)),
+                  note: getEntryNote(e),
+                });
+              });
+          }
+        }
+
+        // 非台南駐點：由當日已填工時自動回填補打卡時間（無紀錄時預設不打勾）
+        const mkIn = (editEntry && editEntry.makeupPunchIn)
+          || (dayWorkEntries.find(e => e.makeupPunchIn)?.makeupPunchIn)
+          || '';
+        const mkOut = (editEntry && editEntry.makeupPunchOut)
+          || (dayWorkEntries.find(e => e.makeupPunchOut)?.makeupPunchOut)
+          || '';
         const mkCb = document.getElementById('entryMakeupPunchCheckbox');
         const mkInEl = document.getElementById('entryMakeupPunchInInput');
         const mkOutEl = document.getElementById('entryMakeupPunchOutInput');
-        if (mkCb) mkCb.checked = !isCurrentUserTainanOnsite() && Boolean(mkIn || mkOut);
-        if (mkInEl) mkInEl.value = mkIn;
-        if (mkOutEl) mkOutEl.value = mkOut;
+        if (mkCb) mkCb.checked = !isOnsite && Boolean(mkIn || mkOut);
+        if (mkInEl) mkInEl.value = isOnsite ? '' : mkIn;
+        if (mkOutEl) mkOutEl.value = isOnsite ? '' : mkOut;
 
         document.getElementById('leaveFullDayCheckbox').checked = false;
         document.getElementById('leaveHoursInput').value = '';
@@ -5432,8 +5904,9 @@
         document.getElementById('leaveEndTimeDisplay').value = '';
         document.getElementById('leaveTypeSelect').value = '';
         document.getElementById('leaveOtherNoteInput').value = '';
-        updateWorkEndTimePreview();
+        if (isOnsite) updateWorkEndTimePreview();
       } else {
+        populateEntryProjectDropdown(editEntry ? (editEntry.projectId || '') : projectId);
         const isFull = editEntry ? isFullDayLeave(editEntry) : false;
         document.getElementById('leaveFullDayCheckbox').checked = isFull;
         document.getElementById('leaveHoursInput').value = (editEntry && !isFull) ? formatNumClean(getEntryHours(editEntry)) : '';
@@ -5463,6 +5936,7 @@
       document.getElementById('projectDropdown').classList.add('hidden');
       document.getElementById('hoursDropdown').classList.add('hidden');
       document.getElementById('leaveHoursDropdown').classList.add('hidden');
+      clearOnsiteExtraProjectRows();
     }
 
     document.getElementById('leaveFullDayCheckbox').addEventListener('change', syncLeaveFullDayUI);
@@ -5507,6 +5981,8 @@
 
       let payload;
       if (state.entryModalMode === 'work') {
+        await saveOnsiteMultiWorkEntries({ uid, workDate, editId, errBox });
+        return;
         if (hasFullDayLeaveOnDate(uid, workDate, editId || null)) {
           errBox.textContent = `${workDate} 已登記整天休假，無法添加工作時數。`;
           errBox.classList.remove('hidden');
@@ -6167,6 +6643,23 @@
         });
         // 新增月加班與休假統計彙總（對應畫面：加班天數、2小時內、超過2小時、線上加班、休假合計）
         ws.addRow([]);
+        const ytdStart = `${year}-01-01`;
+        let ytdLeaveHours = 0;
+        state.timeEntries
+          .filter(e =>
+            e.userId === u.id &&
+            isLeaveEntry(e) &&
+            e.workDate >= ytdStart &&
+            e.workDate <= end &&
+            isDayApproved(e.userId, e.workDate)
+          )
+          .forEach(e => {
+            const info = getLeaveInfo(e);
+            const hrs = info ? (Number(info.hours) || 0) : 0;
+            if (hrs > 0) ytdLeaveHours = Math.round((ytdLeaveHours + hrs) * 100) / 100;
+          });
+        const ytdLeaveDays = Math.round((ytdLeaveHours / 8) * 100) / 100;
+        const fmtDayCell = (v) => (Number.isInteger(v) ? '0" 天"' : '0.0#" 天"');
         const fmtHourCell = (v) => (Number.isInteger(v) ? '0" h"' : '0.0#" h"');
         const summaryCards = [
           { startCol: 1,  endCol: 3,  label: '加班天數', value: otDaysCount,   numFmt: '0" 天"',                 bg: 'FFF9FAFB', color: 'FF111827' },
@@ -6174,6 +6667,7 @@
           { startCol: 7,  endCol: 9,  label: '超過2小時', value: sumOtOver2,    numFmt: fmtHourCell(sumOtOver2),    bg: 'FFFEF2F2', color: 'FFB91C1C' },
           { startCol: 10, endCol: 12, label: '線上加班', value: sumOnlineOt,   numFmt: fmtHourCell(sumOnlineOt),   bg: 'FFEEF2FF', color: 'FF4338CA' },
           { startCol: 13, endCol: 15, label: '休假合計', value: sumLeaveHours, numFmt: fmtHourCell(sumLeaveHours), bg: 'FFFFF7ED', color: 'FFC2410C' },
+          { startCol: 16, endCol: 18, label: '今年休假總計', value: ytdLeaveDays, numFmt: fmtDayCell(ytdLeaveDays), bg: 'FFF0FDFA', color: 'FF115E59' },
         ];
 
         const sumLabelRow = ws.addRow([]);
@@ -6639,7 +7133,10 @@
     window.app = {
       updateWorkEndTimePreview() {
         updateWorkEndTimePreview();
-      },      
+      }, 
+      addOnsiteProjectRow() {
+        addOnsiteProjectRow();
+      },     
       switchAuthTab(tab) {
         showAuthMessage(null, '');
         const isLogin = tab === 'login';

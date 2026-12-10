@@ -1040,10 +1040,7 @@
       doc,
       getDoc,
       getDocs,
-      setDoc,
-      addDoc,
-      updateDoc,
-      deleteDoc,
+      addDoc as _fsAddDoc, setDoc as _fsSetDoc, updateDoc as _fsUpdateDoc, deleteDoc as _fsDeleteDoc,
       onSnapshot,
       query,
       where,
@@ -1317,6 +1314,7 @@
       liveDailySubmissions: [],
       archivedDailySubmissions: [],
       historyLoadedFrom: '',
+      liveCutoffDate: '',
       historyLoading: false,
       allTeamLeavesLoaded: false,
       allTeamLeavesLoading: false,
@@ -2126,6 +2124,90 @@
       (state.liveDailySubmissions || []).forEach(s => map.set(s.id, s));
       state.dailySubmissions = Array.from(map.values());
     }
+    // 將 serverTimestamp() 等哨兵物件轉為安全的本機時間物件，避免寫入歷史暫存後渲染出錯
+    function sanitizeLocalDocData(data) {
+      const out = {};
+      if (!data || typeof data !== 'object') return out;
+      Object.entries(data).forEach(([k, v]) => {
+        if (v && typeof v === 'object' && ('_methodName' in v || (typeof v.isEqual === 'function' && !('seconds' in v)))) {
+          out[k] = { seconds: Math.floor(Date.now() / 1000), toDate: () => new Date() };
+        } else {
+          out[k] = v;
+        }
+      });
+      return out;
+    }
+
+    // 對超出近 2 個月即時監聽範圍的 timeEntries / dailySubmissions 執行寫入或刪除後，立即同步本機歷史暫存
+    function syncLocalArchiveAfterWrite(colName, docId, data, { isDelete = false, isMerge = false } = {}) {
+      if (colName !== 'timeEntries' && colName !== 'dailySubmissions') return;
+      const isEntries = colName === 'timeEntries';
+      const arrKey = isEntries ? 'archivedTimeEntries' : 'archivedDailySubmissions';
+      const arr = state[arrKey] || [];
+      const idx = arr.findIndex(x => x.id === docId);
+
+      if (isDelete) {
+        if (idx >= 0) {
+          state[arrKey] = arr.filter(x => x.id !== docId);
+          if (isEntries) rebuildMergedTimeEntries();
+          else rebuildMergedDailySubmissions();
+          renderApp();
+        }
+        return;
+      }
+
+      const clean = sanitizeLocalDocData(data);
+      const isOutsideLive = Boolean(state.liveCutoffDate && clean.workDate && clean.workDate < state.liveCutoffDate);
+
+      if (idx >= 0) {
+        const nextItem = isMerge ? { ...arr[idx], ...clean, id: docId } : { id: docId, ...clean };
+        state[arrKey] = arr.map((x, i) => (i === idx ? nextItem : x));
+        if (isEntries) rebuildMergedTimeEntries();
+        else rebuildMergedDailySubmissions();
+        renderApp();
+      } else if (isOutsideLive) {
+        state[arrKey] = [...arr, { id: docId, ...clean }];
+        if (isEntries) rebuildMergedTimeEntries();
+        else rebuildMergedDailySubmissions();
+        renderApp();
+      }
+    }
+
+    async function addDoc(cRef, data) {
+      const res = await _fsAddDoc(cRef, data);
+      if (cRef?.id && res?.id) {
+        syncLocalArchiveAfterWrite(cRef.id, res.id, data);
+      }
+      return res;
+    }
+
+    async function setDoc(dRef, data, options) {
+      const res = options !== undefined
+        ? await _fsSetDoc(dRef, data, options)
+        : await _fsSetDoc(dRef, data);
+      if (dRef?.parent?.id) {
+        syncLocalArchiveAfterWrite(dRef.parent.id, dRef.id, data, {
+          isMerge: Boolean(options && options.merge),
+        });
+      }
+      return res;
+    }
+
+    async function updateDoc(dRef, data) {
+      const res = await _fsUpdateDoc(dRef, data);
+      if (dRef?.parent?.id) {
+        syncLocalArchiveAfterWrite(dRef.parent.id, dRef.id, data, { isMerge: true });
+      }
+      return res;
+    }
+
+    async function deleteDoc(dRef) {
+      const res = await _fsDeleteDoc(dRef);
+      if (dRef?.parent?.id) {
+        syncLocalArchiveAfterWrite(dRef.parent.id, dRef.id, null, { isDelete: true });
+      }
+      return res;
+    }
 
     // 按需載入「車輛使用表」（點進該頁時才訂閱）
     function ensureVehicleSubscription() {
@@ -2258,6 +2340,7 @@
       state.liveDailySubmissions = [];
       state.archivedDailySubmissions = [];
       state.historyLoadedFrom = loadAllTeam ? cutoffDate : '';
+      state.liveCutoffDate = loadAllTeam ? cutoffDate : '';
       state.historyLoading = false;
       state.allTeamLeavesLoaded = false;
       state.allTeamLeavesLoading = false;
@@ -8190,7 +8273,9 @@
                 deletedEntryCount += relatedEntries.length;
               }
             }
-            await updateDoc(docRef('dailySubmissions', sub.id), {
+            await setDoc(docRef('dailySubmissions', sub.id), {
+              userId: sub.userId,
+              workDate: sub.workDate,
               status: 'rejected',
               hiddenFromHistory: true,
               reviewedBy: state.authUser.uid,
@@ -8198,7 +8283,7 @@
               rejectReason: deleteEntries
                 ? '主管已刪除原審核紀錄與該日工時／休假明細並退回，請重新填寫後送出。'
                 : '主管已撤銷原審核紀錄並退回，請修改該日工時／休假明細後重新送出。',
-            });
+            }, { merge: true });
           }
           state.selectedApprovalDeleteIds.clear();
           state.approvalDeleteMode = false;

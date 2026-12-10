@@ -1045,6 +1045,8 @@
       updateDoc,
       deleteDoc,
       onSnapshot,
+      query,
+      where,
       serverTimestamp
     } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
@@ -1310,6 +1312,16 @@
       timeEntries: [],
       dailySubmissions: [],
       vehicleSchedules: [],
+      liveTimeEntries: [],
+      archivedTimeEntries: [],
+      liveDailySubmissions: [],
+      archivedDailySubmissions: [],
+      historyLoadedFrom: '',
+      historyLoading: false,
+      allTeamLeavesLoaded: false,
+      allTeamLeavesLoading: false,
+      vehicleSubscribed: false,
+      contactsSubscribed: false,
       contactUnits: [],
       contacts: [],
       contactSearch: '',
@@ -2063,66 +2075,295 @@
       state.unsubscribers = [];
     }
 
-    function startSubscriptions() {
-      clearSubscriptions();
+    // ==================== 本機快取與按需載入輔助函式（節省 Firestore 讀取量） ====================
+    const STATIC_CACHE_TTL_MS = 15 * 60 * 1000; // users / projects 本機快取 15 分鐘
 
-      const subUsers = onSnapshot(colRef('users'), (snap) => {
-        state.users = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => getUserDisplayName(a).localeCompare(getUserDisplayName(b), 'zh-Hant'));
-        if (state.authUser) {
-          const me = state.users.find(u => u.id === state.authUser.uid);
-          if (me) state.profile = me;
-        }
-        renderApp();
-      }, (err) => {
-        console.error('users snapshot error:', err);
-        showToast('讀取成員資料失敗：' + err.message, 'error');
-      });
+    function getStaticCacheKey(colName) {
+      const envTag = (typeof isPreviewEnv !== 'undefined' && isPreviewEnv) ? 'preview' : 'prod';
+      return `ts_fs_cache_${envTag}_${colName}`;
+    }
 
-      const subProjects = onSnapshot(colRef('projects'), (snap) => {
-        state.projects = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
-        renderApp();
-        maybeShowDeadlinePopup();
-      }, (err) => {
-        console.error('projects snapshot error:', err);
-      });
+    function readStaticCache(colName) {
+      try {
+        const raw = localStorage.getItem(getStaticCacheKey(colName));
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.data) || !parsed.ts) return null;
+        if (Date.now() - parsed.ts > STATIC_CACHE_TTL_MS) return null;
+        return parsed.data;
+      } catch (_) {
+        return null;
+      }
+    }
 
-      const subEntries = onSnapshot(colRef('timeEntries'), (snap) => {
-        state.timeEntries = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderApp();
-      }, (err) => {
-        console.error('timeEntries snapshot error:', err);
-      });
+    function writeStaticCache(colName, data) {
+      try {
+        localStorage.setItem(getStaticCacheKey(colName), JSON.stringify({ ts: Date.now(), data }));
+      } catch (_) {}
+    }
 
-      const subDaily = onSnapshot(colRef('dailySubmissions'), (snap) => {
-        state.dailySubmissions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderApp();
-      }, (err) => {
-        console.error('dailySubmissions snapshot error:', err);
-      });
+    // 計算「近 2 個月」預設起始日（上個月 1 號，完整涵蓋本月與上個月；若想改為 3 個月將 - 1 改為 - 2）
+    function getRecentCutoffDate(monthsBack = 1) {
+      const now = new Date();
+      const d = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`;
+    }
+
+    function canLoadAllTeamData() {
+      return isManager() || isAccountant();
+    }
+
+    function rebuildMergedTimeEntries() {
+      const map = new Map();
+      (state.archivedTimeEntries || []).forEach(e => map.set(e.id, e));
+      (state.liveTimeEntries || []).forEach(e => map.set(e.id, e));
+      state.timeEntries = Array.from(map.values());
+    }
+
+    function rebuildMergedDailySubmissions() {
+      const map = new Map();
+      (state.archivedDailySubmissions || []).forEach(s => map.set(s.id, s));
+      (state.liveDailySubmissions || []).forEach(s => map.set(s.id, s));
+      state.dailySubmissions = Array.from(map.values());
+    }
+
+    // 按需載入「車輛使用表」（點進該頁時才訂閱）
+    function ensureVehicleSubscription() {
+      if (state.vehicleSubscribed || !state.authUser) return;
+      state.vehicleSubscribed = true;
       const subVehicle = onSnapshot(colRef('vehicleSchedules'), (snap) => {
         state.vehicleSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderApp();
+        if (state.activePage === 'vehicle') renderApp();
       }, (err) => {
         console.error('vehicleSchedules snapshot error:', err);
       });
+      state.unsubscribers.push(subVehicle);
+    }
 
+    // 按需載入「通訊錄」（點進該頁時才訂閱）
+    function ensureContactsSubscription() {
+      if (state.contactsSubscribed || !state.authUser) return;
+      state.contactsSubscribed = true;
       const subContactUnits = onSnapshot(colRef('contactUnits'), (snap) => {
         state.contactUnits = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (state.activePage === 'contacts') renderApp();
       }, (err) => {
         console.error('contactUnits snapshot error:', err);
       });
-
       const subContacts = onSnapshot(colRef('contacts'), (snap) => {
         state.contacts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (state.activePage === 'contacts') renderApp();
       }, (err) => {
         console.error('contacts snapshot error:', err);
       });
+      state.unsubscribers.push(subContactUnits, subContacts);
+    }
 
-      state.unsubscribers.push(subUsers, subProjects, subEntries, subDaily, subVehicle, subContactUnits, subContacts);
+    // 非主管／非會計切入「全體成員休假表」時，才一次性補抓全體休假與當年度審核狀態（單欄位查詢，免複合索引）
+    async function ensureAllTeamLeavesLoaded(yearStr = '') {
+      if (canLoadAllTeamData() || !state.authUser) return;
+      if (state.allTeamLeavesLoaded || state.allTeamLeavesLoading) return;
+      state.allTeamLeavesLoading = true;
+      try {
+        const y = String(yearStr || state.monthlyReportYear || getTodayStr().slice(0, 4));
+        const yearStart = `${y}-01-01`;
+        const [leaveSnap, subSnap] = await Promise.all([
+          getDocs(query(colRef('timeEntries'), where('entryType', '==', 'leave'))),
+          getDocs(query(colRef('dailySubmissions'), where('workDate', '>=', yearStart))),
+        ]);
+        state.archivedTimeEntries = leaveSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        state.archivedDailySubmissions = subSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        state.allTeamLeavesLoaded = true;
+        rebuildMergedTimeEntries();
+        rebuildMergedDailySubmissions();
+        renderApp();
+      } catch (err) {
+        console.error('ensureAllTeamLeavesLoaded error:', err);
+      } finally {
+        state.allTeamLeavesLoading = false;
+      }
+    }
+
+    // 主管／會計檢視超過預設 2 個月的歷史資料時，一次性補抓並暫存於記憶體（同欄位 workDate 區間查詢，免複合索引）
+    async function ensureHistoryLoaded(minDateStr) {
+      if (!canLoadAllTeamData() || !state.authUser || !minDateStr) return;
+      if (!state.historyLoadedFrom || minDateStr >= state.historyLoadedFrom || state.historyLoading) return;
+      state.historyLoading = true;
+      const prevFloor = state.historyLoadedFrom;
+      try {
+        const [entSnap, subSnap] = await Promise.all([
+          getDocs(query(colRef('timeEntries'), where('workDate', '>=', minDateStr), where('workDate', '<', prevFloor))),
+          getDocs(query(colRef('dailySubmissions'), where('workDate', '>=', minDateStr), where('workDate', '<', prevFloor))),
+        ]);
+        const entMap = new Map((state.archivedTimeEntries || []).map(e => [e.id, e]));
+        entSnap.docs.forEach(d => entMap.set(d.id, { id: d.id, ...d.data() }));
+        state.archivedTimeEntries = Array.from(entMap.values());
+
+        const subMap = new Map((state.archivedDailySubmissions || []).map(s => [s.id, s]));
+        subSnap.docs.forEach(d => subMap.set(d.id, { id: d.id, ...d.data() }));
+        state.archivedDailySubmissions = Array.from(subMap.values());
+
+        state.historyLoadedFrom = minDateStr;
+        rebuildMergedTimeEntries();
+        rebuildMergedDailySubmissions();
+        renderApp();
+      } catch (err) {
+        console.error('ensureHistoryLoaded error:', err);
+      } finally {
+        state.historyLoading = false;
+      }
+    }
+
+    // 依目前頁面自動觸發對應的按需載入或歷史補抓
+    function ensurePageDataLoaded(page) {
+      if (page === 'vehicle') {
+        ensureVehicleSubscription();
+      } else if (page === 'contacts') {
+        ensureContactsSubscription();
+      } else if (page === 'monthly') {
+        const y = String(state.monthlyReportYear || getTodayStr().slice(0, 4));
+        if (canLoadAllTeamData()) {
+          ensureHistoryLoaded(`${y}-01-01`);
+        } else if (state.monthlyReportUserId === LEAVE_SCHEDULE_KEY) {
+          ensureAllTeamLeavesLoaded(y);
+        }
+      } else if (page === 'overtime') {
+        if (canLoadAllTeamData()) {
+          const ym = state.overtimeMonth || getTodayStr().slice(0, 7);
+          ensureHistoryLoaded(`${ym.slice(0, 4)}-01-01`);
+        }
+      } else if (page === 'reports') {
+        if (canLoadAllTeamData()) {
+          const y = String(state.reportChartYear || getTodayStr().slice(0, 4));
+          ensureHistoryLoaded(`${y}-01-01`);
+        }
+      } else if (page === 'approvals') {
+        if (canLoadAllTeamData()) {
+          const y = getTodayStr().slice(0, 4);
+          ensureHistoryLoaded(`${y}-01-01`);
+        }
+      }
+    }
+
+    function startSubscriptions() {
+      clearSubscriptions();
+
+      // 重置按需載入與合併狀態
+      const uid = state.authUser?.uid || '';
+      const loadAllTeam = canLoadAllTeamData();
+      const cutoffDate = getRecentCutoffDate(1); // 本月＋上個月（近 2 個月）
+
+      state.liveTimeEntries = [];
+      state.archivedTimeEntries = [];
+      state.liveDailySubmissions = [];
+      state.archivedDailySubmissions = [];
+      state.historyLoadedFrom = loadAllTeam ? cutoffDate : '';
+      state.historyLoading = false;
+      state.allTeamLeavesLoaded = false;
+      state.allTeamLeavesLoading = false;
+      state.vehicleSubscribed = false;
+      state.contactsSubscribed = false;
+
+      // 1. 成員名單（users）與專案清單（projects）：
+      //    主管維持即時監聽；一般成員／會計改讀 15 分鐘 localStorage 本機快取（0 讀取），過期才單次 getDocs
+      if (isManager()) {
+        const subUsers = onSnapshot(colRef('users'), (snap) => {
+          state.users = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => getUserDisplayName(a).localeCompare(getUserDisplayName(b), 'zh-Hant'));
+          writeStaticCache('users', state.users);
+          if (state.authUser) {
+            const me = state.users.find(u => u.id === state.authUser.uid);
+            if (me) state.profile = me;
+          }
+          renderApp();
+        }, (err) => {
+          console.error('users snapshot error:', err);
+          showToast('讀取成員資料失敗：' + err.message, 'error');
+        });
+
+        const subProjects = onSnapshot(colRef('projects'), (snap) => {
+          state.projects = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+          writeStaticCache('projects', state.projects);
+          renderApp();
+          maybeShowDeadlinePopup();
+        }, (err) => {
+          console.error('projects snapshot error:', err);
+        });
+
+        state.unsubscribers.push(subUsers, subProjects);
+      } else {
+        const cachedUsers = readStaticCache('users');
+        if (cachedUsers && cachedUsers.length > 0) {
+          state.users = cachedUsers;
+          const me = state.users.find(u => u.id === uid);
+          if (me) state.profile = me;
+          renderApp();
+        } else {
+          getDocs(colRef('users')).then((snap) => {
+            state.users = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => getUserDisplayName(a).localeCompare(getUserDisplayName(b), 'zh-Hant'));
+            writeStaticCache('users', state.users);
+            const me = state.users.find(u => u.id === uid);
+            if (me) state.profile = me;
+            renderApp();
+          }).catch((err) => {
+            console.error('users fetch error:', err);
+            showToast('讀取成員資料失敗：' + err.message, 'error');
+          });
+        }
+
+        const cachedProjects = readStaticCache('projects');
+        if (cachedProjects && cachedProjects.length > 0) {
+          state.projects = cachedProjects;
+          renderApp();
+          maybeShowDeadlinePopup();
+        } else {
+          getDocs(colRef('projects')).then((snap) => {
+            state.projects = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+            writeStaticCache('projects', state.projects);
+            renderApp();
+            maybeShowDeadlinePopup();
+          }).catch((err) => {
+            console.error('projects fetch error:', err);
+          });
+        }
+      }
+
+      // 2. 工時明細（timeEntries）與日報審核（dailySubmissions）：
+      //    非主管／非會計 → 僅讀取自己的紀錄（單欄位 userId，免建索引）
+      //    主管／會計 → 預設僅即時監聽近 2 個月（單欄位 workDate，免建索引；檢視更早日期時自動按需補抓）
+      const entriesQuery = loadAllTeam
+        ? query(colRef('timeEntries'), where('workDate', '>=', cutoffDate))
+        : query(colRef('timeEntries'), where('userId', '==', uid));
+
+      const dailyQuery = loadAllTeam
+        ? query(colRef('dailySubmissions'), where('workDate', '>=', cutoffDate))
+        : query(colRef('dailySubmissions'), where('userId', '==', uid));
+
+      const subEntries = onSnapshot(entriesQuery, (snap) => {
+        state.liveTimeEntries = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        rebuildMergedTimeEntries();
+        renderApp();
+      }, (err) => {
+        console.error('timeEntries snapshot error:', err);
+      });
+
+      const subDaily = onSnapshot(dailyQuery, (snap) => {
+        state.liveDailySubmissions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        rebuildMergedDailySubmissions();
+        renderApp();
+      }, (err) => {
+        console.error('dailySubmissions snapshot error:', err);
+      });
+
+      // 3. 車輛使用表（vehicleSchedules）與通訊錄（contactUnits / contacts）不再於登入時讀取，
+      //    改由 navigate(page) -> ensurePageDataLoaded(page) 點進去才載入
+      state.unsubscribers.push(subEntries, subDaily);
+
+      // 若目前正好停留在需按需載入的頁面，立即補觸發
+      ensurePageDataLoaded(state.activePage);
     }
 
     function maybeShowDeadlinePopup() {
@@ -7194,6 +7435,7 @@
           state.vehicleScrollMonth = today.slice(0, 7);
         }
         this.toggleMobileMenu(false);
+        ensurePageDataLoaded(page);
         renderApp();
         if (isSwitching) {
           checkAndShowRejectedAlert();
@@ -7259,6 +7501,7 @@
         } else {
           state.monthlyReportUserId = (uid === LEAVE_SCHEDULE_KEY) ? LEAVE_SCHEDULE_KEY : state.authUser.uid;
         }
+        if (!canLoadAllTeamData() && state.monthlyReportUserId === LEAVE_SCHEDULE_KEY) ensureAllTeamLeavesLoaded(state.monthlyReportYear);
         renderApp();
       },
       setOverviewCategory(cat) {
@@ -7268,6 +7511,7 @@
       },
       shiftMonthlyReportYear(delta) {
         state.monthlyReportYear = (state.monthlyReportYear || Number(getTodayStr().slice(0, 4))) + delta;
+        if (canLoadAllTeamData()) ensureHistoryLoaded(`${state.monthlyReportYear}-01-01`);
         renderApp();
       },
       scrollToMonthlyMonth(monthNum) {
@@ -8170,6 +8414,7 @@
       },
       shiftReportChartYear(delta) {
         state.reportChartYear = (state.reportChartYear || Number(getTodayStr().slice(0, 4))) + delta;
+        if (canLoadAllTeamData()) ensureHistoryLoaded(`${state.reportChartYear}-01-01`);
         renderApp();
       },
       exportReportExcel,
@@ -8178,6 +8423,7 @@
       setOvertimeMonth(val) {
         if (!val) return;
         state.overtimeMonth = val;
+        if (canLoadAllTeamData() && state.overtimeMonth) ensureHistoryLoaded(`${state.overtimeMonth.slice(0, 4)}-01-01`);
         renderApp();
       },
       setOvertimeFilterUser(uid) {

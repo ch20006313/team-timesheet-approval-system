@@ -1316,6 +1316,7 @@
       historyLoadedFrom: '',
       liveCutoffDate: '',
       historyLoading: false,
+      pendingHistoryMinDate: '',
       allTeamLeavesLoaded: false,
       allTeamLeavesLoading: false,
       vehicleSubscribed: false,
@@ -2265,11 +2266,17 @@
         state.allTeamLeavesLoading = false;
       }
     }
-
-    // 主管／會計檢視超過預設 2 個月的歷史資料時，一次性補抓並暫存於記憶體（同欄位 workDate 區間查詢，免複合索引）
+      
+    // 主管／會計檢視超過預設 2 個月的歷史資料時，一次性補抓並暫存於記憶體（支援排隊不漏抓、錯誤跳提示）
     async function ensureHistoryLoaded(minDateStr) {
       if (!canLoadAllTeamData() || !state.authUser || !minDateStr) return;
-      if (!state.historyLoadedFrom || minDateStr >= state.historyLoadedFrom || state.historyLoading) return;
+      if (!state.historyLoadedFrom || minDateStr >= state.historyLoadedFrom) return;
+      if (state.historyLoading) {
+        if (!state.pendingHistoryMinDate || minDateStr < state.pendingHistoryMinDate) {
+          state.pendingHistoryMinDate = minDateStr;
+        }
+        return;
+      }
       state.historyLoading = true;
       const prevFloor = state.historyLoadedFrom;
       try {
@@ -2282,7 +2289,13 @@
         state.archivedTimeEntries = Array.from(entMap.values());
 
         const subMap = new Map((state.archivedDailySubmissions || []).map(s => [s.id, s]));
-        subSnap.docs.forEach(d => subMap.set(d.id, { id: d.id, ...d.data() }));
+        subSnap.docs.forEach(d => {
+          const data = d.data() || {};
+          if (!data.workDate && typeof d.id === 'string' && d.id.includes('_')) {
+            data.workDate = d.id.slice(d.id.lastIndexOf('_') + 1);
+          }
+          subMap.set(d.id, { id: d.id, ...data });
+        });
         state.archivedDailySubmissions = Array.from(subMap.values());
 
         state.historyLoadedFrom = minDateStr;
@@ -2291,8 +2304,68 @@
         renderApp();
       } catch (err) {
         console.error('ensureHistoryLoaded error:', err);
+        showToast('補抓歷史資料失敗：' + err.message, 'error');
       } finally {
         state.historyLoading = false;
+        const queued = state.pendingHistoryMinDate;
+        state.pendingHistoryMinDate = '';
+        if (queued && queued < state.historyLoadedFrom) {
+          ensureHistoryLoaded(queued);
+        }
+      }
+    }
+
+    // 依目前所在頁面與日期／月份／年份篩選條件，自動檢查並補抓缺少的歷史資料（已載入過則 0 讀取）
+    function ensureNeededHistoryForCurrentView() {
+      if (!canLoadAllTeamData() || !state.authUser || !state.historyLoadedFrom) return;
+      const today = getTodayStr();
+      const curYear = today.slice(0, 4);
+      let needMinDate = '';
+
+      switch (state.activePage) {
+        case 'daily': {
+          const d = state.selectedDate || today;
+          if (d < state.historyLoadedFrom) needMinDate = `${d.slice(0, 4)}-01-01`;
+          break;
+        }
+        case 'overview': {
+          const ws = state.overviewWeekStart || state.overviewWeek || getWeekStart(today);
+          if (ws < state.historyLoadedFrom) needMinDate = `${String(ws).slice(0, 4)}-01-01`;
+          break;
+        }
+        case 'monthly': {
+          const y = String(state.monthlyReportYear || curYear);
+          needMinDate = `${y}-01-01`;
+          break;
+        }
+        case 'approvals': {
+          if (state.approvalFilterDate) {
+            needMinDate = `${String(state.approvalFilterDate).slice(0, 4)}-01-01`;
+          } else if (state.approvalFilterMonth) {
+            needMinDate = `${String(state.approvalFilterMonth).slice(0, 4)}-01-01`;
+          } else {
+            needMinDate = `${curYear}-01-01`;
+          }
+          break;
+        }
+        case 'overtime': {
+          const ym = state.overtimeMonth || today.slice(0, 7);
+          needMinDate = `${String(ym).slice(0, 4)}-01-01`;
+          break;
+        }
+        case 'reports': {
+          const candidates = [`${curYear}-01-01`];
+          if (state.reportChartYear) candidates.push(`${state.reportChartYear}-01-01`);
+          if (state.reportStartDate) candidates.push(`${String(state.reportStartDate).slice(0, 4)}-01-01`);
+          if (state.reportMonth) candidates.push(`${String(state.reportMonth).slice(0, 4)}-01-01`);
+          candidates.sort();
+          needMinDate = candidates[0];
+          break;
+        }
+      }
+
+      if (needMinDate && needMinDate < state.historyLoadedFrom) {
+        ensureHistoryLoaded(needMinDate);
       }
     }
 
@@ -2302,29 +2375,10 @@
         ensureVehicleSubscription();
       } else if (page === 'contacts') {
         ensureContactsSubscription();
-      } else if (page === 'monthly') {
-        const y = String(state.monthlyReportYear || getTodayStr().slice(0, 4));
-        if (canLoadAllTeamData()) {
-          ensureHistoryLoaded(`${y}-01-01`);
-        } else if (state.monthlyReportUserId === LEAVE_SCHEDULE_KEY) {
-          ensureAllTeamLeavesLoaded(y);
-        }
-      } else if (page === 'overtime') {
-        if (canLoadAllTeamData()) {
-          const ym = state.overtimeMonth || getTodayStr().slice(0, 7);
-          ensureHistoryLoaded(`${ym.slice(0, 4)}-01-01`);
-        }
-      } else if (page === 'reports') {
-        if (canLoadAllTeamData()) {
-          const y = String(state.reportChartYear || getTodayStr().slice(0, 4));
-          ensureHistoryLoaded(`${y}-01-01`);
-        }
-      } else if (page === 'approvals') {
-        if (canLoadAllTeamData()) {
-          const y = getTodayStr().slice(0, 4);
-          ensureHistoryLoaded(`${y}-01-01`);
-        }
+      } else if (page === 'monthly' && !canLoadAllTeamData() && state.monthlyReportUserId === LEAVE_SCHEDULE_KEY) {
+        ensureAllTeamLeavesLoaded(state.monthlyReportYear || getTodayStr().slice(0, 4));
       }
+      ensureNeededHistoryForCurrentView();
     }
 
     function startSubscriptions() {
@@ -2681,6 +2735,7 @@
 
     function renderApp() {
       if (!state.authUser || !state.profile) return;
+      ensureNeededHistoryForCurrentView();
       renderSidebar();
       const container = document.getElementById('mainContent');
       switch (state.activePage) {
@@ -4186,7 +4241,7 @@
     function getFilteredApprovalHistory() {
       const includeHidden = isSuperManager() && state.showHiddenRejected;
       return state.dailySubmissions
-        .filter(s => (s.status === 'approved' || s.status === 'rejected') && (!s.hiddenFromHistory || (includeHidden && s.status === 'rejected')))
+        .filter(s => (s.status === 'approved' || s.status === 'rejected') && (!s.hiddenFromHistory || includeHidden))
         .filter(s => state.approvalFilterUserId === 'all' || s.userId === state.approvalFilterUserId)
         .filter(s => !state.approvalFilterDate || s.workDate === state.approvalFilterDate)
         .filter(s => !state.approvalFilterMonth || String(s.workDate || '').startsWith(state.approvalFilterMonth))
@@ -4285,7 +4340,7 @@
                   <label class="inline-flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5 cursor-pointer select-none">
                     <input type="checkbox" ${state.showHiddenRejected ? 'checked' : ''} onchange="window.app.toggleShowHiddenRejected(this.checked)"
                       class="rounded border-gray-300 text-red-600 focus:ring-red-500" />
-                    <span>顯示已隱藏之「已退回」紀錄</span>
+                    <span>顯示已隱藏之歷史審核紀錄</span>
                   </label>
                 ` : ''}
                 <span class="text-xs text-gray-400 ml-auto">共 ${subs.length} 筆符合紀錄</span>

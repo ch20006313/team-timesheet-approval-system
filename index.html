@@ -2348,13 +2348,25 @@
       });
       state.unsubscribers.push(subVehicle);
     }
-    // 按需載入「會議表」（點進該頁時才訂閱）
+    // 按需載入「會議表」（自動定位當日）
     function ensureMeetingSubscription() {
       if (state.meetingSubscribed || !state.authUser) return;
       state.meetingSubscribed = true;
+      let isFirstSnap = true;
       const subMeeting = onSnapshot(colRef('meetingSchedules'), (snap) => {
         state.meetingSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (state.activePage === 'meetings') renderApp();
+        if (state.activePage === 'meetings') {
+          if (isFirstSnap) {
+            const today = getTodayStr();
+            if (state.meetingYear === Number(today.slice(0, 4))) {
+              state.meetingScrollMonth = today.slice(0, 7);
+            }
+          }
+          isFirstSnap = false;
+          renderApp();
+        } else {
+          isFirstSnap = false;
+        }
       }, (err) => {
         console.error('meetingSchedules snapshot error:', err);
       });
@@ -2925,15 +2937,17 @@
         const today = getTodayStr();
         state.meetingScrollMonth = '';
         requestAnimationFrame(() => {
-          const dayEl = targetYm === today.slice(0, 7)
-            ? document.getElementById(`meeting-day-${today}`)
-            : null;
-          if (dayEl) {
-            dayEl.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
-          } else {
-            const monthEl = document.getElementById(`meeting-cal-${targetYm}`);
-            if (monthEl) monthEl.scrollIntoView({ behavior: 'auto', block: 'start' });
-          }
+          requestAnimationFrame(() => {
+            const dayEl = targetYm === today.slice(0, 7)
+              ? document.getElementById(`meeting-day-${today}`)
+              : null;
+            if (dayEl) {
+              dayEl.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+            } else {
+              const monthEl = document.getElementById(`meeting-cal-${targetYm}`);
+              if (monthEl) monthEl.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
+            }
+          });
         });
       }
 

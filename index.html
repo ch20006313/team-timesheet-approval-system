@@ -2901,15 +2901,15 @@
         case 'overview': container.innerHTML = renderOverviewPage(); break;
         case 'monthly': container.innerHTML = renderMonthlyReportPage(); break;
         case 'vehicle':
-       if (isCurrentUserTainanOnsite()) {
-         state.activePage = 'daily';
-         container.innerHTML = renderDailyPage();
-       } else {
-         container.innerHTML = renderVehiclePage();
-       }
-       break;
-       case 'meetings': container.innerHTML = renderMeetingPage(); break; 
-       case 'contacts': container.innerHTML = renderContactsPage(); break;
+          if (isCurrentUserTainanOnsite()) {
+            state.activePage = 'daily';
+            container.innerHTML = renderDailyPage();
+          } else {
+            container.innerHTML = renderVehiclePage();
+          }
+          break;
+        case 'meetings': container.innerHTML = renderMeetingPage(); break;
+        case 'contacts': container.innerHTML = renderContactsPage(); break;
         case 'approvals': container.innerHTML = isManager() ? renderApprovalsPage() : renderDailyPage(); break;
         case 'reports': container.innerHTML = isManager() ? renderReportsPage() : renderDailyPage(); break;
         case 'overtime': container.innerHTML = renderOvertimePage(); break;
@@ -2933,8 +2933,7 @@
           if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
         });
       }
-    }
-    if (state.activePage === 'meetings') {
+      if (state.activePage === 'meetings') {
         const pinActive = Boolean(state.meetingPinMonth && Date.now() < (state.meetingPinUntil || 0));
         const targetYm = state.meetingScrollMonth || (pinActive ? state.meetingPinMonth : '');
         if (targetYm) {
@@ -2950,6 +2949,7 @@
           });
         }
       }
+    }
 
     // ==================== 頁面 1：日報填寫 ====================
     function renderDailyPage() {

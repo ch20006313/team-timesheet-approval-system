@@ -2092,8 +2092,15 @@
       );
     }
     function getUrgentDeadlineProjects() {
-      return getVisibleActiveProjects()
-        .filter(p => !p.archived && p.deadline)
+      const myUid = state.authUser?.uid || '';
+      if (!myUid) return [];
+      return state.projects
+        .filter(p =>
+          !p.archived &&
+          Boolean(p.deadline) &&
+          Array.isArray(p.assignedUserIds) &&
+          p.assignedUserIds.includes(myUid)
+        )
         .map(p => ({ ...p, daysLeft: calcBusinessDaysRemaining(p.deadline) }))
         .filter(p => p.daysLeft !== null && p.daysLeft <= 7)
         .sort((a, b) => a.daysLeft - b.daysLeft);
@@ -2914,13 +2921,21 @@
       }
     }
     if (state.activePage === 'meetings' && state.meetingScrollMonth) {
-      const targetYm = state.meetingScrollMonth;
-      state.meetingScrollMonth = '';
-      requestAnimationFrame(() => {
-        const el = document.getElementById(`meeting-cal-${targetYm}`);
-        if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
-      });
-    }
+        const targetYm = state.meetingScrollMonth;
+        const today = getTodayStr();
+        state.meetingScrollMonth = '';
+        requestAnimationFrame(() => {
+          const dayEl = targetYm === today.slice(0, 7)
+            ? document.getElementById(`meeting-day-${today}`)
+            : null;
+          if (dayEl) {
+            dayEl.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
+          } else {
+            const monthEl = document.getElementById(`meeting-cal-${targetYm}`);
+            if (monthEl) monthEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+          }
+        });
+      }
 
     // ==================== 頁面 1：日報填寫 ====================
     function renderDailyPage() {
@@ -4485,11 +4500,11 @@
                   : (isWeekend ? 'bg-gray-50/50' : 'bg-white'));
 
             cells.push(`
-              <td onclick="window.app.openMeetingModal({ date: '${dateStr}' })"
+              <td id="meeting-day-${dateStr}" onclick="window.app.openMeetingModal({ date: '${dateStr}' })"
                 title="${holidayName ? `國定假日：${escapeHtml(holidayName)}｜` : ''}點擊新增 ${dateStr} 會議登記"
-                class="group border border-gray-900 p-1.5 h-[112px] align-top cursor-pointer hover:bg-teal-50/40 transition ${cellBg}">
+                class="group border border-gray-900 p-1.5 h-[112px] align-top cursor-pointer hover:bg-teal-50/40 transition ${cellBg} ${isTodayCell ? 'ring-2 ring-inset ring-[#4F46E5]' : ''}">
                 <div class="flex items-center justify-between mb-1">
-                  <span class="text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : 'text-gray-800')}">${dayNum}</span>
+                  <span class="inline-flex items-center gap-1 text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : 'text-gray-800')}">${dayNum}${isTodayCell ? '<span class="px-1 py-0.5 rounded bg-[#4F46E5] text-white text-[9px] font-bold">今日</span>' : ''}</span>
                   <span class="text-[11px] font-bold text-teal-700 opacity-0 group-hover:opacity-100 transition leading-none">＋</span>
                 </div>
                 ${holidayName ? `<div class="mb-1 text-center"><span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold leading-tight">${escapeHtml(holidayName)}</span></div>` : ''}
@@ -4548,6 +4563,10 @@
                   <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
                   <button type="button" onclick="window.app.shiftMeetingYear(1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">▶</button>
                 </div>
+                <button type="button" onclick="window.app.scrollToMeetingToday()"
+                  class="px-3 py-2 rounded-lg border border-indigo-200 bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#4F46E5] text-xs font-semibold transition">
+                  回到今日
+                </button>
                 <button type="button" onclick="window.app.openMeetingModal({ date: '${today}' })"
                   class="px-3.5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition">
                   ＋ 新增會議登記
@@ -8168,8 +8187,7 @@
             <input type="checkbox" data-vehicle-member-cb="1" value="${u.id}" ${selectedSet.has(u.id) ? 'checked' : ''}
               onchange="window.app.updateVehicleMembersSummary()"
               class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
-            <span class="font-medium">${escapeHtml(getUserDisplayName(u))}</span>
-            <span class="text-xs text-gray-400">(${getRoleLabel(u.role)})</span>
+            <span class="font-medium">${escapeHtml(getUserDisplayName(u))}</span>            
           </label>
         `).join('');
 
@@ -8265,6 +8283,20 @@
         const el = document.getElementById(`meeting-cal-${ym}`);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       },
+      scrollToMeetingToday() {
+        const today = getTodayStr();
+        const todayYear = Number(today.slice(0, 4));
+        if (state.meetingYear !== todayYear) {
+          state.meetingYear = todayYear;
+          state.meetingScrollMonth = today.slice(0, 7);
+          renderApp();
+          return;
+        }
+        const dayEl = document.getElementById(`meeting-day-${today}`);
+        if (dayEl) {
+          dayEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+        }
+      },
       openMeetingModal({ date = '', editId = '' } = {}) {
         const rec = editId ? (state.meetingSchedules || []).find(r => r.id === editId) : null;
         document.getElementById('meetingFormError').classList.add('hidden');
@@ -8320,8 +8352,7 @@
             <input type="checkbox" data-meeting-member-cb="1" data-meeting-group="${groupKey}" value="${escapeHtml(item.id)}" ${selectedSet.has(item.id) ? 'checked' : ''}
               onchange="window.app.onMeetingMemberCbChange()"
               class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
-            <span class="font-medium">${escapeHtml(item.name)}</span>
-            ${item.roleText ? `<span class="text-xs text-gray-400">(${escapeHtml(item.roleText)})</span>` : ''}
+            <span class="font-medium">${escapeHtml(item.name)}</span>            
           </label>
         `;
 
@@ -9451,8 +9482,7 @@
                     <input type="checkbox" data-assignee-cb="1" data-member-group="${groupKey}" value="${u.id}" ${assignedSet.has(u.id) ? 'checked' : ''}
                       onchange="window.app.syncProjectAssigneeGroupOptions()"
                       class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
-                    <span class="font-medium truncate">${escapeHtml(uName)}</span>
-                    <span class="text-xs text-gray-400 shrink-0">(${getRoleLabel(u.role)})</span>
+                    <span class="font-medium truncate">${escapeHtml(uName)}</span>                    
                   </label>
                   ${groupToggleHtml}
                 </div>

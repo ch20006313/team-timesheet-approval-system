@@ -2348,7 +2348,7 @@
       });
       state.unsubscribers.push(subVehicle);
     }
-    // 按需載入「會議表」（自動定位當日）
+    // 按需載入「會議表」（自動定位當日）    
     function ensureMeetingSubscription() {
       if (state.meetingSubscribed || !state.authUser) return;
       state.meetingSubscribed = true;
@@ -2356,10 +2356,12 @@
       const subMeeting = onSnapshot(colRef('meetingSchedules'), (snap) => {
         state.meetingSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (state.activePage === 'meetings') {
-          if (isFirstSnap) {
+          if (isFirstSnap && !state.meetingManualScrolled) {
             const today = getTodayStr();
             if (state.meetingYear === Number(today.slice(0, 4))) {
               state.meetingScrollMonth = today.slice(0, 7);
+              state.meetingPinMonth = today.slice(0, 7);
+              state.meetingPinUntil = Date.now() + 1500;
             }
           }
           isFirstSnap = false;
@@ -2932,23 +2934,21 @@
         });
       }
     }
-    if (state.activePage === 'meetings' && state.meetingScrollMonth) {
-        const targetYm = state.meetingScrollMonth;
-        const today = getTodayStr();
-        state.meetingScrollMonth = '';
-        requestAnimationFrame(() => {
+    if (state.activePage === 'meetings') {
+        const pinActive = Boolean(state.meetingPinMonth && Date.now() < (state.meetingPinUntil || 0));
+        const targetYm = state.meetingScrollMonth || (pinActive ? state.meetingPinMonth : '');
+        if (targetYm) {
+          state.meetingScrollMonth = '';
+          const scrollToMeetingMonthEl = () => {
+            if (state.activePage !== 'meetings') return;
+            const monthEl = document.getElementById(`meeting-cal-${targetYm}`);
+            if (monthEl) monthEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+          };
           requestAnimationFrame(() => {
-            const dayEl = targetYm === today.slice(0, 7)
-              ? document.getElementById(`meeting-day-${today}`)
-              : null;
-            if (dayEl) {
-              dayEl.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
-            } else {
-              const monthEl = document.getElementById(`meeting-cal-${targetYm}`);
-              if (monthEl) monthEl.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
-            }
+            scrollToMeetingMonthEl();
+            requestAnimationFrame(scrollToMeetingMonthEl);
           });
-        });
+        }
       }
 
     // ==================== 頁面 1：日報填寫 ====================
@@ -3811,9 +3811,9 @@
               : '';
 
             cells.push(`
-              <td class="border border-gray-900 p-1.5 h-[112px] align-top ${cellBgClass}" ${mergedTooltip ? `title="${escapeHtml(mergedTooltip)}"` : ''}>
+              <td class="border border-gray-900 p-1.5 h-[112px] align-top ${cellBgClass} ${isTodayCell ? 'ring-2 ring-inset ring-[#4F46E5]' : ''}" ${mergedTooltip ? `title="${escapeHtml(mergedTooltip)}"` : ''}>
                 <div class="flex items-center justify-between gap-1 mb-1">
-                  <span class="text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : 'text-gray-800')}">${dayNum}</span>
+                  <span class="inline-flex items-center gap-1 text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : 'text-gray-800')}">${dayNum}${isTodayCell ? '<span class="px-1 py-0.5 rounded bg-[#4F46E5] text-white text-[9px] font-bold">今日</span>' : ''}</span>
                   ${statusCornerHtml}
                 </div>
                 ${holidayName ? `<div class="mb-1 text-center"><span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold leading-tight">${escapeHtml(holidayName)}</span></div>` : ''}
@@ -4056,9 +4056,9 @@
             cells.push(`
               <td onclick="window.app.openVehicleModal({ date: '${dateStr}' })"
                 title="${escapeHtml(cellTitle)}"
-                class="group border border-gray-900 p-1.5 h-[112px] align-top transition ${canEditDay ? 'cursor-pointer hover:bg-indigo-50/40' : 'cursor-default'} ${cellBg}">
+                class="group border border-gray-900 p-1.5 h-[112px] align-top transition ${canEditDay ? 'cursor-pointer hover:bg-indigo-50/40' : 'cursor-default'} ${cellBg} ${isTodayCell ? 'ring-2 ring-inset ring-[#4F46E5]' : ''}">
                 <div class="flex items-center justify-between mb-1">
-                  <span class="text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : (isPastDate ? 'text-gray-400' : 'text-gray-800'))}">${dayNum}</span>
+                  <span class="inline-flex items-center gap-1 text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : (isPastDate ? 'text-gray-400' : 'text-gray-800'))}">${dayNum}${isTodayCell ? '<span class="px-1 py-0.5 rounded bg-[#4F46E5] text-white text-[9px] font-bold">今日</span>' : ''}</span>
                   ${canEditDay ? '<span class="text-[11px] font-bold text-[#4F46E5] opacity-0 group-hover:opacity-100 transition leading-none">＋</span>' : ''}
                 </div>
                 ${holidayName ? `<div class="mb-1"><span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold leading-tight">${escapeHtml(holidayName)}</span></div>` : ''}
@@ -4576,11 +4576,7 @@
                   <button type="button" onclick="window.app.shiftMeetingYear(-1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">◀</button>
                   <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
                   <button type="button" onclick="window.app.shiftMeetingYear(1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">▶</button>
-                </div>
-                <button type="button" onclick="window.app.scrollToMeetingToday()"
-                  class="px-3 py-2 rounded-lg border border-indigo-200 bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#4F46E5] text-xs font-semibold transition">
-                  回到今日
-                </button>
+                </div>                
                 <button type="button" onclick="window.app.openMeetingModal({ date: '${today}' })"
                   class="px-3.5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition">
                   ＋ 新增會議登記
@@ -8064,8 +8060,12 @@
         }
         if (page === 'meetings') {
           const today = getTodayStr();
+          const curYm = today.slice(0, 7);
           state.meetingYear = Number(today.slice(0, 4));
-          state.meetingScrollMonth = today.slice(0, 7);
+          state.meetingScrollMonth = curYm;
+          state.meetingPinMonth = curYm;
+          state.meetingPinUntil = Date.now() + 1500;
+          state.meetingManualScrolled = false;
         }
         this.toggleMobileMenu(false);
         ensurePageDataLoaded(page);
@@ -8289,27 +8289,19 @@
         }
       },
       shiftMeetingYear(delta) {
+        state.meetingPinMonth = '';
+        state.meetingPinUntil = 0;
+        state.meetingManualScrolled = true;
         state.meetingYear = (state.meetingYear || Number(getTodayStr().slice(0, 4))) + delta;
         renderApp();
       },
       scrollToMeetingMonth(monthNum) {
+        state.meetingPinMonth = '';
+        state.meetingPinUntil = 0;
+        state.meetingManualScrolled = true;
         const ym = `${state.meetingYear}-${pad2(monthNum)}`;
         const el = document.getElementById(`meeting-cal-${ym}`);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      },
-      scrollToMeetingToday() {
-        const today = getTodayStr();
-        const todayYear = Number(today.slice(0, 4));
-        if (state.meetingYear !== todayYear) {
-          state.meetingYear = todayYear;
-          state.meetingScrollMonth = today.slice(0, 7);
-          renderApp();
-          return;
-        }
-        const dayEl = document.getElementById(`meeting-day-${today}`);
-        if (dayEl) {
-          dayEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-        }
       },
       openMeetingModal({ date = '', editId = '' } = {}) {
         const rec = editId ? (state.meetingSchedules || []).find(r => r.id === editId) : null;

@@ -291,17 +291,20 @@
   </div>
 
   <!-- ========== 彈窗 1：新增／編輯工時明細與休假（防誤關：僅能點取消或儲存離開） ========== -->
-  <div id="entryModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+  <div id="entryModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-3 overflow-y-auto">
+    <!-- 藍框高度：可自行修改 min-h-[82vh] 與 max-h-[94vh] -->
+    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-lg min-h-[82vh] max-h-[94vh] flex flex-col overflow-hidden">
+      <!-- 橘框(上)標題留白：可自行修改 py-2.5 -->
+      <div class="px-5 py-2.5 border-b border-gray-200 flex items-center justify-between shrink-0">
         <div>
-          <h3 id="entryModalTitle" class="text-lg font-bold text-gray-900">新增工時明細</h3>
-          <p class="text-xs text-gray-500 mt-0.5">請使用下方「取消」或「儲存」按鈕關閉此視窗</p>
+          <h3 id="entryModalTitle" class="text-base font-bold text-gray-900">新增工時明細</h3>
+          <p class="text-[11px] text-gray-500 mt-0.5">請使用下方「取消」或「儲存」按鈕關閉此視窗</p>
         </div>
       </div>
 
-      <form id="entryForm" class="p-6 pb-0 space-y-4 overflow-y-auto flex-1">
-        <input type="hidden" id="entryEditId" value="" />
+      <!-- 橘框(上/下)表單頂部與欄位間距：可自行修改 pt-2.5 與 space-y-2 -->
+      <form id="entryForm" class="px-5 pt-2.5 pb-0 space-y-2 overflow-y-auto flex-1">
+        <input type="hidden" id="entryEditId" value="" class="hidden" />
 
         <!-- 模式切換：工作工時 / 休假 -->
         <div class="grid grid-cols-2 bg-gray-100 p-1 rounded-lg">
@@ -315,9 +318,10 @@
 
         <!-- 日期 -->
         <div>
-          <label class="block text-xs font-semibold text-gray-700 mb-1.5">日期</label>
+          <!-- 橘框(下)日期標籤間距：可自行修改 mb-1 與下方輸入框 py-2 -->
+          <label class="block text-xs font-semibold text-gray-700 mb-1">日期</label>
           <input type="date" id="entryDateInput" required
-            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
         </div>
 
         <!-- 【工作工時欄位區】 -->
@@ -357,7 +361,7 @@
                   <button type="button" id="entryProjectClearBtn" onclick="window.app.clearEntryProjectInput()"
                     class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-0.5" title="清除專案">✕</button>
                 </div>
-                <div id="projectDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-48 overflow-y-auto py-1"></div>
+                <div id="projectDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-72 overflow-y-auto py-1"></div>
               </div>
               <div class="col-span-5 relative">
                 <div class="relative">
@@ -475,7 +479,7 @@
             <input type="time" id="entryWorkEndTimeInput" readonly
               class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 tabular-nums cursor-not-allowed" />
           </div>
-          <div class="col-span-2 text-[11px] text-teal-700">
+          <div id="workTimeRangeHint" class="col-span-2 text-[11px] text-teal-700">
             ※ 起始時間預設 08:00，跨越 12:00–13:30 自動順延 1.5 小時午休；本起迄時間將自動作為加班統計上下班打卡紀錄。
           </div>
         </div>
@@ -499,15 +503,24 @@
         
         <div id="entryFormError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
 
-        <div class="sticky bottom-0 bg-white py-4 -mx-6 px-6 flex items-center justify-end gap-2.5 border-t border-gray-100 z-20">
-          <button type="button" onclick="window.app.closeEntryModal()"
-            class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
-            取消
-          </button>
-          <button type="submit" id="entrySaveBtn"
-            class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
-            儲存工時
-          </button>
+        <div class="sticky bottom-0 bg-white py-3 -mx-5 px-5 flex items-center justify-between gap-2.5 border-t border-gray-100 z-20">
+          <div>
+            <label id="workTrialCalcToggleWrap" class="hidden inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 cursor-pointer select-none">
+              <input type="checkbox" id="entryTrialCalcCheckbox"
+                class="w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
+              <span>試算工時</span>
+            </label>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="window.app.closeEntryModal()"
+              class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
+              取消
+            </button>
+            <button type="submit" id="entrySaveBtn"
+              class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
+              儲存工時
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -991,6 +1004,108 @@
       </form>
     </div>
   </div>
+  <!-- ========== 彈窗 10：會議登記／編輯（防誤關：僅能點取消、儲存或刪除離開） ========== -->
+  <div id="meetingModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-lg overflow-visible">
+      <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <h3 id="meetingModalTitle" class="text-lg font-bold text-gray-900">新增會議登記</h3>
+          <p class="text-xs text-gray-500 mt-0.5">請使用下方「取消」或「儲存」按鈕關閉此視窗</p>
+        </div>
+      </div>
+
+      <form id="meetingForm" class="p-6 space-y-4">
+        <input type="hidden" id="meetingEditId" value="" />
+
+        <!-- 日期（預設為點選的日期） -->
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1.5">日期 <span class="text-red-500">*</span></label>
+          <input type="date" id="meetingDateInput" required
+            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+        </div>
+
+        <!-- 會議名稱（必填，呈現於卡片最上方） -->
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1.5">會議名稱 <span class="text-red-500">*</span></label>
+          <input type="text" id="meetingTitleInput" required maxlength="100" lang="zh-TW" inputmode="text"
+            placeholder="請填寫會議名稱（例：下甲橋公聽會）"
+            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+        </div>
+
+        <!-- 與會人員（下拉式複選：鄭估、林估 → 用地取得全體 → 臺南駐點 → 剩餘成員 → 其他） -->
+        <div class="relative">
+          <label class="block text-xs font-semibold text-gray-700 mb-1.5">與會人員（可複選）</label>
+          <button type="button" id="meetingMembersDropdownBtn" onclick="window.app.toggleMeetingMembersDropdown()"
+            class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white text-left flex items-center justify-between gap-2 hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5] transition">
+            <span id="meetingMembersSummary" class="truncate text-gray-400">請點選勾選與會人員...</span>
+            <svg class="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          <div id="meetingMembersDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 overflow-hidden">
+            <div class="px-3 py-2 bg-gray-50 border-b border-gray-100 flex items-center justify-between text-xs">
+              <button type="button" onclick="window.app.checkSelfMeetingMember()" class="text-[#4F46E5] hover:underline font-semibold">勾選本人</button>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="window.app.toggleAllMeetingMembers(true)" class="text-[#4F46E5] hover:underline font-medium">全選</button>
+                <span class="text-gray-300">|</span>
+                <button type="button" onclick="window.app.toggleAllMeetingMembers(false)" class="text-gray-500 hover:underline">取消全選</button>
+              </div>
+            </div>
+            <div id="meetingMembersList" class="p-2.5 max-h-64 overflow-y-auto space-y-1"></div>
+          </div>
+        </div>
+
+        <!-- 時間（選填：不指定、整天、上午、下午、自行填列） -->
+        <div class="space-y-2">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1.5">時間（選填）</label>
+            <select id="meetingTimeTypeSelect" onchange="window.app.syncMeetingTimeUI()"
+              class="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]">
+              <option value="">不顯示時間</option>
+              <option value="整天">整天</option>
+              <option value="上午">上午</option>
+              <option value="下午">下午</option>
+              <option value="custom">自行填列</option>
+            </select>
+          </div>
+          <div id="meetingCustomTimeWrap" class="hidden">
+            <input type="text" id="meetingCustomTimeInput" maxlength="50"
+              placeholder="請自行填寫時間（例：10:00、14:00-16:00）"
+              class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+          </div>
+        </div>
+
+        <!-- 地點／備註（選填） -->
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1.5">地點／備註（選填）</label>
+          <textarea id="meetingLocationNoteInput" rows="2" maxlength="200" lang="zh-TW" inputmode="text"
+            placeholder="請填寫會議地點或備註事項（例：臺南市政府永華市政中心）"
+            class="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]"></textarea>
+        </div>
+
+        <div id="meetingFormError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+        <div class="pt-2 flex items-center justify-between gap-2.5 border-t border-gray-100">
+          <div>
+            <button type="button" id="meetingDeleteBtn" onclick="window.app.deleteMeetingSchedule()"
+              class="hidden px-3.5 py-2 rounded-lg border border-red-300 text-red-600 text-sm font-semibold hover:bg-red-50 transition">
+              刪除會議
+            </button>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="window.app.closeMeetingModal()"
+              class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
+              取消
+            </button>
+            <button type="submit" id="meetingSaveBtn"
+              class="px-5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold shadow-sm transition">
+              儲存會議
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
   <!-- 早期防卡死錯誤監聽 -->
   <script>
     window.__initDone = false;
@@ -1350,6 +1465,10 @@
       monthlyReportScrollMonth: '',
       vehicleYear: new Date().getFullYear(),
       vehicleScrollMonth: '',
+      meetingSchedules: [],
+      meetingYear: new Date().getFullYear(),
+      meetingScrollMonth: '',
+      meetingSubscribed: false,
       reportMode: 'daily',
       reportDate: '',
       reportWeekStart: '',
@@ -2222,6 +2341,18 @@
       });
       state.unsubscribers.push(subVehicle);
     }
+    // 按需載入「會議表」（點進該頁時才訂閱）
+    function ensureMeetingSubscription() {
+      if (state.meetingSubscribed || !state.authUser) return;
+      state.meetingSubscribed = true;
+      const subMeeting = onSnapshot(colRef('meetingSchedules'), (snap) => {
+        state.meetingSchedules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (state.activePage === 'meetings') renderApp();
+      }, (err) => {
+        console.error('meetingSchedules snapshot error:', err);
+      });
+      state.unsubscribers.push(subMeeting);
+    }
 
     // 按需載入「通訊錄」（點進該頁時才訂閱）
     function ensureContactsSubscription() {
@@ -2373,6 +2504,8 @@
     function ensurePageDataLoaded(page) {
       if (page === 'vehicle') {
         ensureVehicleSubscription();
+      } else if (page === 'meetings') {
+        ensureMeetingSubscription();
       } else if (page === 'contacts') {
         ensureContactsSubscription();
       } else if (page === 'monthly' && !canLoadAllTeamData() && state.monthlyReportUserId === LEAVE_SCHEDULE_KEY) {
@@ -2399,6 +2532,7 @@
       state.allTeamLeavesLoaded = false;
       state.allTeamLeavesLoading = false;
       state.vehicleSubscribed = false;
+      state.meetingSubscribed = false;
       state.contactsSubscribed = false;
 
       // 1. 成員名單（users）與專案清單（projects）：
@@ -2593,6 +2727,8 @@
         state.monthlyReportScrollMonth = today.slice(0, 7);
         state.vehicleYear = Number(today.slice(0, 4));
         state.vehicleScrollMonth = today.slice(0, 7);
+        state.meetingYear = Number(today.slice(0, 4));
+        state.meetingScrollMonth = today.slice(0, 7);
         state.activePage = 'daily';
 
         document.getElementById('authView').classList.add('hidden');
@@ -2701,6 +2837,7 @@
         ...(!isCurrentUserTainanOnsite() ? [
         { id: 'vehicle', label: '車輛使用表', icon: 'M8 17h.01M16 17h.01M5 11l1.5-4.5A2 2 0 018.4 5h7.2a2 2 0 011.9 1.5L19 11M4 11h16v5a1 1 0 01-1 1h-1a1 1 0 01-1-1v-1H7v1a1 1 0 01-1 1H5a1 1 0 01-1-1v-5z' },
         ] : []),
+        { id: 'meetings', label: '會議表', icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2zm3-7h.01M12 14h.01M16 14h.01' },
         { id: 'contacts', label: '通訊錄', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
       ];
       if (isManager()) {
@@ -2750,7 +2887,8 @@
          container.innerHTML = renderVehiclePage();
        }
        break;
-        case 'contacts': container.innerHTML = renderContactsPage(); break;
+       case 'meetings': container.innerHTML = renderMeetingPage(); break; 
+       case 'contacts': container.innerHTML = renderContactsPage(); break;
         case 'approvals': container.innerHTML = isManager() ? renderApprovalsPage() : renderDailyPage(); break;
         case 'reports': container.innerHTML = isManager() ? renderReportsPage() : renderDailyPage(); break;
         case 'overtime': container.innerHTML = renderOvertimePage(); break;
@@ -2774,6 +2912,14 @@
           if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
         });
       }
+    }
+    if (state.activePage === 'meetings' && state.meetingScrollMonth) {
+      const targetYm = state.meetingScrollMonth;
+      state.meetingScrollMonth = '';
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`meeting-cal-${targetYm}`);
+        if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      });
     }
 
     // ==================== 頁面 1：日報填寫 ====================
@@ -4233,6 +4379,203 @@
 
           <div id="contactsListContainer" class="space-y-3">
             ${renderContactsListInnerHtml()}
+          </div>
+        </div>
+      `;
+    }
+    // ==================== 頁面 2D：會議表（格式同車輛使用表，會議名稱在上、後面接與會人員） ====================
+    const MEETING_TOP_EXTRA_MEMBERS = [
+      { id: '__EXTRA_ZHENG__', name: '鄭估' },
+      { id: '__EXTRA_LIN__', name: '林估' },
+    ];
+    const MEETING_BOTTOM_EXTRA_MEMBERS = [
+      { id: '__EXTRA_OTHER__', name: '其他' },
+    ];
+
+    function getMeetingMemberDisplayNameById(id, fallback = '') {
+      const topExtra = MEETING_TOP_EXTRA_MEMBERS.find(x => x.id === id);
+      if (topExtra) return topExtra.name;
+      const botExtra = MEETING_BOTTOM_EXTRA_MEMBERS.find(x => x.id === id);
+      if (botExtra) return botExtra.name;
+      if (typeof id === 'string' && id.startsWith('__ONSITE_')) {
+        return id.slice('__ONSITE_'.length, -2) || fallback || '未知成員';
+      }
+      const u = getUserById(id);
+      return u ? getUserDisplayName(u) : (fallback || '未知成員');
+    }
+
+    function getMeetingMemberNames(rec) {
+      if (!rec) return [];
+      const ids = Array.isArray(rec.memberIds) ? rec.memberIds : [];
+      const fallback = Array.isArray(rec.memberNames) ? rec.memberNames : [];
+      if (ids.length > 0) {
+        return ids.map((id, idx) => getMeetingMemberDisplayNameById(id, fallback[idx] || ''));
+      }
+      return fallback;
+    }
+
+    function getMeetingTimeLabel(rec) {
+      if (!rec) return '';
+      if (rec.timeType === 'custom') return String(rec.customTime || '').trim();
+      return String(rec.timeType || '').trim();
+    }
+
+    function renderMeetingPage() {
+      const today = getTodayStr();
+      const todayYear = Number(today.slice(0, 4));
+      const todayMonth = Number(today.slice(5, 7));
+      const year = state.meetingYear || todayYear;
+      const MONTH_ZH = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+      const timeOrder = { '': 0, '整天': 1, '上午': 2, '下午': 3, 'custom': 4 };
+
+      const byDateMap = new Map();
+      (state.meetingSchedules || [])
+        .filter(r => String(r.workDate || '').startsWith(`${year}-`))
+        .forEach(r => {
+          if (!byDateMap.has(r.workDate)) byDateMap.set(r.workDate, []);
+          byDateMap.get(r.workDate).push(r);
+        });
+
+      const monthsHtml = Array.from({ length: 12 }, (_, mIdx) => {
+        const mNum = mIdx + 1;
+        const ym = `${year}-${pad2(mNum)}`;
+        const lastDay = new Date(year, mNum, 0).getDate();
+        const firstWd = new Date(year, mIdx, 1).getDay();
+        const leadBlanks = firstWd === 0 ? 6 : firstWd - 1;
+        const totalCells = Math.ceil((leadBlanks + lastDay) / 7) * 7;
+
+        const weeks = [];
+        for (let i = 0; i < totalCells; i += 7) {
+          const cells = [];
+          for (let j = 0; j < 7; j++) {
+            const dayNum = (i + j) - leadBlanks + 1;
+            if (dayNum < 1 || dayNum > lastDay) {
+              cells.push('<td class="border border-gray-900 p-1.5 h-[112px] align-top bg-gray-50/40"></td>');
+              continue;
+            }
+            const dateStr = `${year}-${pad2(mNum)}-${pad2(dayNum)}`;
+            const isTodayCell = dateStr === today;
+            const isWeekend = j >= 5;
+            const holidayName = typeof getHolidayName === 'function' ? getHolidayName(dateStr) : '';
+            const dayItems = [...(byDateMap.get(dateStr) || [])].sort(
+              (a, b) => (timeOrder[a.timeType || ''] ?? 9) - (timeOrder[b.timeType || ''] ?? 9)
+            );
+
+            const itemsHtml = dayItems.map(rec => {
+              const title = String(rec.title || '').trim() || '未命名會議';
+              const names = getMeetingMemberNames(rec).join('、');
+              const timeText = getMeetingTimeLabel(rec);
+              const locNote = String(rec.locationNote || '').trim();
+              return `
+                <div onclick="event.stopPropagation(); window.app.openMeetingModal({ editId: '${rec.id}' })"
+                  title="點擊編輯或刪除此筆會議"
+                  class="rounded-md bg-teal-50/90 hover:bg-teal-100/80 border border-teal-200 px-1.5 py-1 text-left cursor-pointer transition">
+                  <div class="text-[11.5px] leading-snug break-words">
+                    <span class="font-bold text-gray-900">${escapeHtml(title)}</span>${timeText ? `<span class="font-semibold ml-0.5" style="color:#0F766E;">(${escapeHtml(timeText)})</span>` : ''}${names ? `<span class="text-gray-800">：${escapeHtml(names)}</span>` : ''}
+                  </div>
+                  ${locNote ? `<div class="text-[11px] leading-snug text-gray-600 break-words mt-0.5">${escapeHtml(locNote)}</div>` : ''}
+                </div>
+              `;
+            }).join('');
+
+            const cellBg = isTodayCell
+              ? 'bg-indigo-50/60'
+              : (holidayName
+                  ? 'bg-rose-50/80'
+                  : (isWeekend ? 'bg-gray-50/50' : 'bg-white'));
+
+            cells.push(`
+              <td onclick="window.app.openMeetingModal({ date: '${dateStr}' })"
+                title="${holidayName ? `國定假日：${escapeHtml(holidayName)}｜` : ''}點擊新增 ${dateStr} 會議登記"
+                class="group border border-gray-900 p-1.5 h-[112px] align-top cursor-pointer hover:bg-teal-50/40 transition ${cellBg}">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs leading-none tabular-nums ${isTodayCell ? 'font-bold text-[#4F46E5]' : (holidayName ? 'font-bold text-rose-700' : 'text-gray-800')}">${dayNum}</span>
+                  <span class="text-[11px] font-bold text-teal-700 opacity-0 group-hover:opacity-100 transition leading-none">＋</span>
+                </div>
+                ${holidayName ? `<div class="mb-1 text-center"><span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold leading-tight">${escapeHtml(holidayName)}</span></div>` : ''}
+                <div class="space-y-1.5">${itemsHtml}</div>
+              </td>
+            `);
+          }
+          weeks.push(`<tr>${cells.join('')}</tr>`);
+        }
+
+        return `
+          <section id="meeting-cal-${ym}" class="scroll-mt-36 card p-4 sm:p-5 overflow-x-auto">
+            <div class="flex items-stretch gap-3 min-w-[880px]">
+              <div class="w-9 shrink-0 flex flex-col items-center justify-center text-gray-900 text-base font-semibold tracking-widest select-none"
+                style="writing-mode: vertical-rl; text-orientation: upright;">
+                ${MONTH_ZH[mIdx]}
+              </div>
+              <div class="flex-1">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-sm font-bold text-gray-800 tabular-nums">${year} 年 ${mNum} 月 — 會議表</span>
+                  ${year === todayYear && mNum === todayMonth ? '<span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-[11px] font-semibold">本月</span>' : ''}
+                </div>
+                <table class="w-full table-fixed border-collapse border-2 border-gray-900">
+                  <thead>
+                    <tr class="bg-white">
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期一</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期二</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期三</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期四</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-900 text-center">星期五</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-700 text-center bg-gray-50">星期六</th>
+                      <th class="border border-gray-900 py-2 text-xs font-semibold text-gray-700 text-center bg-gray-50">星期日</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${weeks.join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-5">
+          <div class="sticky top-0 z-20 bg-[#FAFAF9]/95 backdrop-blur-sm pt-1 pb-3 border-b border-gray-200 space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h1 class="page-title">會議表</h1>
+                <p class="muted-text mt-0.5">點擊月曆中任意日期即可登記會議；點擊已有會議卡片可編輯或刪除（顯示格式：會議名稱：與會人員）。</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <div class="inline-flex items-center border border-gray-300 rounded-lg bg-white overflow-hidden">
+                  <button type="button" onclick="window.app.shiftMeetingYear(-1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">◀</button>
+                  <span class="px-3 py-2 text-sm font-bold text-gray-900 tabular-nums border-x border-gray-200">${year} 年</span>
+                  <button type="button" onclick="window.app.shiftMeetingYear(1)" class="px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">▶</button>
+                </div>
+                <button type="button" onclick="window.app.openMeetingModal({ date: '${today}' })"
+                  class="px-3.5 py-2 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-sm transition">
+                  ＋ 新增會議登記
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs text-gray-500 mr-1">快速跳至月份：</span>
+              ${Array.from({ length: 12 }, (_, idx) => {
+                const m = idx + 1;
+                const isCur = (year === todayYear && m === todayMonth);
+                return `
+                  <button type="button" onclick="window.app.scrollToMeetingMonth(${m})"
+                    class="px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                      isCur
+                        ? 'bg-[#4F46E5] text-white shadow-xs'
+                        : 'bg-white border border-gray-300 text-gray-700 hover:bg-[#EEF2FF] hover:text-[#4F46E5] hover:border-[#C7D2FE]'
+                    }">
+                    ${m}月
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-6">
+            ${monthsHtml}
           </div>
         </div>
       `;
@@ -5697,7 +6040,7 @@
                 class="onsite-extra-project-search w-full px-3 py-2 pr-7 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
               <button type="button" class="onsite-extra-project-clear ${pickedProj ? '' : 'hidden'} absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs px-0.5" title="清除專案">✕</button>
             </div>
-            <div class="onsite-extra-project-dd hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-48 overflow-y-auto py-1"></div>
+            <div class="onsite-extra-project-dd hidden absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-40 max-h-72 overflow-y-auto py-1"></div>
           </div>
           <div class="col-span-5 relative">
             <div class="relative">
@@ -5967,6 +6310,37 @@
         if (saveBtn) saveBtn.disabled = false;
       }
     }
+    // 非台南駐點成員「試算工時」顯示切換（預設 08:30，純供當下參考、不儲存亦不影響任何資料）
+    function syncWorkTrialCalcUI() {
+      const isOnsite = isCurrentUserTainanOnsite();
+      const trialWrap = document.getElementById('workTrialCalcToggleWrap');
+      const trialCb = document.getElementById('entryTrialCalcCheckbox');
+      const workTimeSec = document.getElementById('workTimeRangeSection');
+      const startEl = document.getElementById('entryWorkStartTimeInput');
+      const hintEl = document.getElementById('workTimeRangeHint');
+      const inWorkMode = state.entryModalMode === 'work';
+
+      if (trialWrap) trialWrap.classList.toggle('hidden', isOnsite || !inWorkMode);
+      if (!workTimeSec) return;
+
+      if (isOnsite) {
+        workTimeSec.classList.toggle('hidden', !inWorkMode);
+        if (hintEl) {
+          hintEl.textContent = '※ 起始時間預設 08:00，跨越 12:00–13:30 自動順延 1.5 小時午休；本起迄時間將自動作為加班統計上下班打卡紀錄。';
+        }
+        if (inWorkMode) updateWorkEndTimePreview();
+      } else {
+        const showTrial = inWorkMode && Boolean(trialCb && trialCb.checked);
+        workTimeSec.classList.toggle('hidden', !showTrial);
+        if (hintEl) {
+          hintEl.textContent = '※ 試算模式（預設 08:30，跨越 12:00–13:30 自動順延 1.5 小時午休），純供當下參考，不會儲存亦不影響任何資料。';
+        }
+        if (showTrial) {
+          if (startEl && !startEl.value) startEl.value = '08:30';
+          updateWorkEndTimePreview();
+        }
+      }
+    }
 
     function syncWorkMakeupPunchUI() {
       const cb = document.getElementById('entryMakeupPunchCheckbox');
@@ -6128,6 +6502,8 @@
         if (onsiteExtraWrap) onsiteExtraWrap.classList.add('hidden');
         if (makeupToggleWrap) makeupToggleWrap.classList.add('hidden');
         if (makeupSec) makeupSec.classList.add('hidden');
+        const trialWrap = document.getElementById('workTrialCalcToggleWrap');
+      if (trialWrap) trialWrap.classList.add('hidden');
         if (state.onsiteRedirectedFromAdd) {
           const editIdEl = document.getElementById('entryEditId') || document.querySelector('#entryForm > input[type="hidden"]');
           if (editIdEl) editIdEl.value = '';
@@ -6157,15 +6533,13 @@
         }
 
         // 僅台南駐點顯示「起始／結束時間」；其餘成員顯示「補打卡」
-        if (workTimeSec) workTimeSec.classList.toggle('hidden', !isOnsite);
         if (makeupToggleWrap) makeupToggleWrap.classList.toggle('hidden', isOnsite);
-
-        if (state.onsiteRedirectedFromAdd && state.onsitePrimaryEntryId) {
-          const editIdEl = document.getElementById('entryEditId') || document.querySelector('#entryForm > input[type="hidden"]');
-          if (editIdEl) editIdEl.value = state.onsitePrimaryEntryId;
-        }
-        if (isOnsite) updateWorkEndTimePreview();
-        syncWorkMakeupPunchUI();
+      if (state.onsiteRedirectedFromAdd && state.onsitePrimaryEntryId) {
+        const editIdEl = document.getElementById('entryEditId') || document.querySelector('#entryForm > input[type="hidden"]');
+        if (editIdEl) editIdEl.value = state.onsitePrimaryEntryId;
+      }
+      syncWorkTrialCalcUI();
+      syncWorkMakeupPunchUI();
         saveBtn.textContent = '儲存工時';
       }
     }
@@ -6283,6 +6657,14 @@
         document.getElementById('leaveEndTimeDisplay').value = '';
         document.getElementById('leaveTypeSelect').value = '';
         document.getElementById('leaveOtherNoteInput').value = '';
+        const trialCb = document.getElementById('entryTrialCalcCheckbox');
+        if (trialCb) trialCb.checked = false;
+        if (!isOnsite) {
+          const workStartEl = document.getElementById('entryWorkStartTimeInput');
+          const workEndEl = document.getElementById('entryWorkEndTimeInput');
+          if (workStartEl) workStartEl.value = '08:30';
+          if (workEndEl) workEndEl.value = '';
+        }
         if (isOnsite) updateWorkEndTimePreview();
       } else {
         populateEntryProjectDropdown(editEntry ? (editEntry.projectId || '') : projectId);
@@ -6320,6 +6702,8 @@
 
     document.getElementById('leaveFullDayCheckbox').addEventListener('change', syncLeaveFullDayUI);
     document.getElementById('entryMakeupPunchCheckbox')?.addEventListener('change', syncWorkMakeupPunchUI);
+    document.getElementById('entryTrialCalcCheckbox')?.addEventListener('change', syncWorkTrialCalcUI);
+    document.getElementById('entryHoursInput')?.addEventListener('input', updateWorkEndTimePreview);
     document.getElementById('leaveTypeSelect').addEventListener('change', syncLeaveTypeUI);
     document.getElementById('leaveStartTimeInput').addEventListener('input', updateLeaveEndTimePreview);
  document.getElementById('entryWorkStartTimeInput')?.addEventListener('input', updateWorkEndTimePreview);
@@ -7508,6 +7892,79 @@
         saveBtn.disabled = false;
       }
     });
+    // ==================== 會議表單儲存與成員下拉選單收合 ====================
+    document.getElementById('meetingForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const errBox = document.getElementById('meetingFormError');
+      errBox.classList.add('hidden');
+
+      const editId = document.getElementById('meetingEditId').value;
+      const workDate = document.getElementById('meetingDateInput').value;
+      const title = document.getElementById('meetingTitleInput').value.trim();
+      const checkedCbs = Array.from(document.querySelectorAll('#meetingMembersList input[data-meeting-member-cb="1"]:checked'));
+      const memberIds = checkedCbs.map(cb => cb.value);
+      const memberNames = memberIds.map(id => getMeetingMemberDisplayNameById(id));
+      const timeType = document.getElementById('meetingTimeTypeSelect').value || '';
+      const customTime = timeType === 'custom'
+        ? document.getElementById('meetingCustomTimeInput').value.trim()
+        : '';
+      const locationNote = document.getElementById('meetingLocationNoteInput').value.trim();
+
+      if (!workDate) {
+        errBox.textContent = '請選擇日期。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (!title) {
+        errBox.textContent = '請填寫會議名稱。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      if (timeType === 'custom' && !customTime) {
+        errBox.textContent = '已選擇自行填列時間，請填寫時間或改選「不顯示時間」。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const saveBtn = document.getElementById('meetingSaveBtn');
+      saveBtn.disabled = true;
+      try {
+        const payload = {
+          workDate,
+          title,
+          memberIds,
+          memberNames,
+          timeType,
+          customTime,
+          locationNote,
+          updatedBy: state.authUser.uid,
+          updatedAt: serverTimestamp(),
+        };
+        if (editId) {
+          await updateDoc(docRef('meetingSchedules', editId), payload);
+          showToast('已更新會議登記', 'success');
+        } else {
+          payload.createdBy = state.authUser.uid;
+          payload.createdAt = serverTimestamp();
+          await addDoc(colRef('meetingSchedules'), payload);
+          showToast('已新增會議登記', 'success');
+        }
+        window.app.closeMeetingModal();
+      } catch (err) {
+        errBox.textContent = '儲存失敗：' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    document.addEventListener('click', (ev) => {
+      const btn = document.getElementById('meetingMembersDropdownBtn');
+      const dd = document.getElementById('meetingMembersDropdown');
+      if (btn && dd && !btn.contains(ev.target) && !dd.contains(ev.target)) {
+        dd.classList.add('hidden');
+      }
+    });
     // ==================== 對外操作介面 window.app ====================
     window.app = {
       updateWorkEndTimePreview() {
@@ -7571,6 +8028,11 @@
           const today = getTodayStr();
           state.vehicleYear = Number(today.slice(0, 4));
           state.vehicleScrollMonth = today.slice(0, 7);
+        }
+        if (page === 'meetings') {
+          const today = getTodayStr();
+          state.meetingYear = Number(today.slice(0, 4));
+          state.meetingScrollMonth = today.slice(0, 7);
         }
         this.toggleMobileMenu(false);
         ensurePageDataLoaded(page);
@@ -7790,6 +8252,210 @@
           await deleteDoc(docRef('vehicleSchedules', editId));
           this.closeVehicleModal();
           showToast('已刪除用車登記', 'info');
+        } catch (err) {
+          showToast('刪除失敗：' + err.message, 'error');
+        }
+      },
+      shiftMeetingYear(delta) {
+        state.meetingYear = (state.meetingYear || Number(getTodayStr().slice(0, 4))) + delta;
+        renderApp();
+      },
+      scrollToMeetingMonth(monthNum) {
+        const ym = `${state.meetingYear}-${pad2(monthNum)}`;
+        const el = document.getElementById(`meeting-cal-${ym}`);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+      openMeetingModal({ date = '', editId = '' } = {}) {
+        const rec = editId ? (state.meetingSchedules || []).find(r => r.id === editId) : null;
+        document.getElementById('meetingFormError').classList.add('hidden');
+        document.getElementById('meetingEditId').value = rec ? rec.id : '';
+        document.getElementById('meetingModalTitle').textContent = rec ? '編輯會議登記' : '新增會議登記';
+        document.getElementById('meetingDateInput').value = rec ? rec.workDate : (date || getTodayStr());
+        document.getElementById('meetingTitleInput').value = rec ? (rec.title || '') : '';
+        document.getElementById('meetingTimeTypeSelect').value = rec ? (rec.timeType || '') : '';
+        document.getElementById('meetingCustomTimeInput').value = rec ? (rec.customTime || '') : '';
+        document.getElementById('meetingLocationNoteInput').value = rec ? (rec.locationNote || '') : '';
+        document.getElementById('meetingDeleteBtn').classList.toggle('hidden', !rec);
+
+        const selectedSet = new Set(Array.isArray(rec?.memberIds) ? rec.memberIds : []);
+
+        // 依指定順序整理與會人員：1. 鄭估、林估 → 2. 用地取得全體 → 3. 臺南駐點 → 4. 剩餘成員 → 5. 其他
+        const landNames = (typeof ASSIGNEE_GROUPS !== 'undefined' && ASSIGNEE_GROUPS.land?.members)
+          ? ASSIGNEE_GROUPS.land.members
+          : ['洪曉芩', '蕭美君', '謝昀蓁'];
+        const onsiteNames = (typeof TAINAN_ONSITE_USER_NAMES !== 'undefined')
+          ? TAINAN_ONSITE_USER_NAMES
+          : ['陳勻柔', '陳瑞隆'];
+
+        const usedUserIds = new Set();
+        const findUserByName = (nm) => state.users.find(u => getUserDisplayName(u).trim() === nm);
+
+        const landList = [];
+        landNames.forEach(nm => {
+          const u = findUserByName(nm);
+          if (u) {
+            usedUserIds.add(u.id);
+            landList.push({ id: u.id, name: getUserDisplayName(u), roleText: getRoleLabel(u.role) });
+          }
+        });
+
+        const onsiteList = [];
+        onsiteNames.forEach(nm => {
+          const u = findUserByName(nm);
+          if (u) {
+            usedUserIds.add(u.id);
+            onsiteList.push({ id: u.id, name: getUserDisplayName(u), roleText: getRoleLabel(u.role) });
+          } else {
+            // 若帳號尚未註冊，仍先提供可勾選項目
+            onsiteList.push({ id: `__ONSITE_${nm}__`, name: nm, roleText: '臺南駐點' });
+          }
+        });
+
+        const remainingList = state.users
+          .filter(u => !usedUserIds.has(u.id))
+          .map(u => ({ id: u.id, name: getUserDisplayName(u), roleText: getRoleLabel(u.role) }));
+
+        const renderRow = (item, groupKey = '') => `
+          <label class="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-gray-50 text-sm text-gray-800 cursor-pointer">
+            <input type="checkbox" data-meeting-member-cb="1" data-meeting-group="${groupKey}" value="${escapeHtml(item.id)}" ${selectedSet.has(item.id) ? 'checked' : ''}
+              onchange="window.app.onMeetingMemberCbChange()"
+              class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
+            <span class="font-medium">${escapeHtml(item.name)}</span>
+            ${item.roleText ? `<span class="text-xs text-gray-400">(${escapeHtml(item.roleText)})</span>` : ''}
+          </label>
+        `;
+
+        const sections = [];
+
+        // 1. 置頂：鄭估、林估
+        sections.push(
+          MEETING_TOP_EXTRA_MEMBERS.map(item => renderRow({ id: item.id, name: item.name, roleText: '' })).join('')
+        );
+
+        // 2. 用地取得全體
+        if (landList.length > 0) {
+          sections.push(`
+            <div class="pt-1.5 mt-1 border-t border-gray-100">
+              <div class="flex items-center justify-between px-2 py-1 rounded bg-emerald-50/70 mb-0.5">
+                <span class="text-[11px] font-bold text-emerald-800">用地取得</span>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 cursor-pointer select-none">
+                  <input type="checkbox" data-meeting-group-toggle="land" onchange="window.app.toggleMeetingGroupMembers('land', this.checked)"
+                    class="w-3.5 h-3.5 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
+                  <span>用地取得全體</span>
+                </label>
+              </div>
+              ${landList.map(item => renderRow(item, 'land')).join('')}
+            </div>
+          `);
+        }
+
+        // 3. 臺南駐點
+        if (onsiteList.length > 0) {
+          sections.push(`
+            <div class="pt-1.5 mt-1 border-t border-gray-100">
+              <div class="flex items-center justify-between px-2 py-1 rounded bg-teal-50/70 mb-0.5">
+                <span class="text-[11px] font-bold text-teal-800">臺南駐點</span>
+                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-700 cursor-pointer select-none">
+                  <input type="checkbox" data-meeting-group-toggle="onsite" onchange="window.app.toggleMeetingGroupMembers('onsite', this.checked)"
+                    class="w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500" />
+                  <span>臺南駐點全體</span>
+                </label>
+              </div>
+              ${onsiteList.map(item => renderRow(item, 'onsite')).join('')}
+            </div>
+          `);
+        }
+
+        // 4. 剩餘成員
+        if (remainingList.length > 0) {
+          sections.push(`
+            <div class="pt-1.5 mt-1 border-t border-gray-100">
+              <div class="px-2 py-0.5 text-[11px] font-semibold text-gray-400">其他成員</div>
+              ${remainingList.map(item => renderRow(item, '')).join('')}
+            </div>
+          `);
+        }
+
+        // 5. 最下方：其他
+        sections.push(`
+          <div class="pt-1.5 mt-1 border-t border-gray-100">
+            ${MEETING_BOTTOM_EXTRA_MEMBERS.map(item => renderRow({ id: item.id, name: item.name, roleText: '' })).join('')}
+          </div>
+        `);
+
+        document.getElementById('meetingMembersList').innerHTML = sections.join('');
+        document.getElementById('meetingMembersDropdown').classList.add('hidden');
+        this.syncMeetingTimeUI();
+        this.onMeetingMemberCbChange();
+        document.getElementById('meetingModal').classList.remove('hidden');
+      },
+      closeMeetingModal() {
+        document.getElementById('meetingMembersDropdown').classList.add('hidden');
+        document.getElementById('meetingModal').classList.add('hidden');
+      },
+      toggleMeetingMembersDropdown() {
+        document.getElementById('meetingMembersDropdown').classList.toggle('hidden');
+      },
+      toggleMeetingGroupMembers(groupKey, checked) {
+        document.querySelectorAll(`#meetingMembersList input[data-meeting-member-cb="1"][data-meeting-group="${groupKey}"]`).forEach(cb => {
+          cb.checked = Boolean(checked);
+        });
+        this.onMeetingMemberCbChange();
+      },
+      onMeetingMemberCbChange() {
+        this.updateMeetingMembersSummary();
+        ['land', 'onsite'].forEach(gk => {
+          const cbs = Array.from(document.querySelectorAll(`#meetingMembersList input[data-meeting-member-cb="1"][data-meeting-group="${gk}"]`));
+          const toggleEl = document.querySelector(`#meetingMembersList input[data-meeting-group-toggle="${gk}"]`);
+          if (toggleEl) toggleEl.checked = cbs.length > 0 && cbs.every(cb => cb.checked);
+        });
+      },
+      updateMeetingMembersSummary() {
+        const names = Array.from(document.querySelectorAll('#meetingMembersList input[data-meeting-member-cb="1"]:checked'))
+          .map(cb => getMeetingMemberDisplayNameById(cb.value));
+        const el = document.getElementById('meetingMembersSummary');
+        if (!el) return;
+        if (names.length === 0) {
+          el.textContent = '請點選勾選與會人員...';
+          el.className = 'truncate text-gray-400';
+        } else {
+          el.textContent = names.join('、');
+          el.className = 'truncate text-gray-900 font-medium';
+        }
+      },
+      checkSelfMeetingMember() {
+        const myUid = state.authUser?.uid;
+        if (!myUid) return;
+        const cb = document.querySelector(`#meetingMembersList input[data-meeting-member-cb="1"][value="${myUid}"]`);
+        if (cb) {
+          cb.checked = true;
+          this.onMeetingMemberCbChange();
+        }
+      },
+      toggleAllMeetingMembers(checked) {
+        document.querySelectorAll('#meetingMembersList input[data-meeting-member-cb="1"]').forEach(cb => {
+          cb.checked = Boolean(checked);
+        });
+        this.onMeetingMemberCbChange();
+      },
+      syncMeetingTimeUI() {
+        const isCustom = document.getElementById('meetingTimeTypeSelect').value === 'custom';
+        document.getElementById('meetingCustomTimeWrap').classList.toggle('hidden', !isCustom);
+      },
+      async deleteMeetingSchedule() {
+        const editId = document.getElementById('meetingEditId').value;
+        if (!editId) return;
+        const { confirmed } = await showConfirmDialog({
+          title: '刪除會議確認',
+          message: '確定要刪除這筆會議登記嗎？',
+          confirmText: '確定刪除',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await deleteDoc(docRef('meetingSchedules', editId));
+          this.closeMeetingModal();
+          showToast('已刪除會議登記', 'info');
         } catch (err) {
           showToast('刪除失敗：' + err.message, 'error');
         }

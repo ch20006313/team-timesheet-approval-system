@@ -326,6 +326,14 @@
 
         <!-- 【工作工時欄位區】 -->
         <div id="workFieldsSection" class="space-y-3">
+          <!-- 會議／用車一鍵轉工時提示區（當日無行程時自動隱藏） -->
+          <div id="entryScheduleQuickFillWrap" class="hidden p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-[#4F46E5]">今日會議／用車行程（一鍵轉工時）</span>
+              <span class="text-[11px] text-indigo-600">點選自動填入專案 1 或新增專案 2</span>
+            </div>
+            <div id="entryScheduleQuickFillList" class="space-y-1.5"></div>
+          </div>
           <!-- 主專案卡片（格式比照 專案 2，內含專案名稱、工作時數與備註） -->
           <div class="p-2.5 rounded-lg bg-gray-50/90 border border-gray-200 space-y-2">
             <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -1106,6 +1114,169 @@
       </form>
     </div>
   </div>
+  <!-- ========== 彈窗 11：專案收/發文管理（點選新增／編輯時往右展開分頁） ========== -->
+  <div id="projectDocModal" class="hidden fixed inset-0 z-50 bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div id="projectDocModalCard" class="bg-white rounded-[12px] shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden transition-all duration-200">
+      <!-- 頂部標題列 -->
+      <div class="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between gap-3 shrink-0 bg-gray-50/70">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-indigo-100 text-[#4F46E5] text-xs font-bold shrink-0">收/發文</span>
+            <h3 id="projectDocModalTitle" class="text-base font-bold text-gray-900 truncate">專案收/發文管理</h3>
+          </div>
+          <p class="text-xs text-gray-500 mt-0.5">管理本案收文與發文紀錄、文號及期限提醒（點選「＋ 新增」將於右側展開表單）</p>
+        </div>
+        <button type="button" onclick="window.app.closeProjectDocModal()"
+          class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-100 text-xs font-semibold text-gray-700 shrink-0 transition">
+          關閉
+        </button>
+      </div>
+
+      <!-- 主體：左側清單 ＋ 右側動態展開之新增／編輯分頁 -->
+      <div id="projectDocBodyGrid" class="flex-1 overflow-y-auto grid grid-cols-1 divide-y lg:divide-y-0 lg:divide-x divide-gray-200">
+        <!-- 左側：收文／發文 切換與紀錄清單 -->
+        <div id="projectDocListPane" class="p-5 flex flex-col gap-3.5 min-w-0">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="inline-flex p-1 rounded-lg bg-gray-100 border border-gray-200">
+              <button type="button" id="projDocTabInBtn" onclick="window.app.setProjectDocTab('收文')"
+                class="px-3.5 py-1.5 rounded-md text-xs font-semibold bg-white text-[#4F46E5] shadow-xs transition">
+                收文
+              </button>
+              <button type="button" id="projDocTabOutBtn" onclick="window.app.setProjectDocTab('發文')"
+                class="px-3.5 py-1.5 rounded-md text-xs font-semibold text-gray-600 hover:text-gray-900 transition">
+                發文
+              </button>
+            </div>
+            <div class="flex items-center gap-3 flex-wrap">
+              <label class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 cursor-pointer select-none">
+                <input type="checkbox" id="projDocShowCompletedCb" onchange="window.app.toggleProjectDocShowCompleted(this.checked)"
+                  class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
+                <span>顯示已完成公文</span>
+              </label>
+              <button type="button" onclick="window.app.openProjectDocForm()"
+                class="px-3 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-xs transition">
+                ＋ 新增
+              </button>
+            </div>
+          </div>
+
+          <div id="projectDocListContainer" class="space-y-2.5 overflow-y-auto max-h-[60vh] pr-0.5"></div>
+        </div>
+
+        <!-- 右側分頁：新增／編輯收發文表單（預設隱藏，點選「＋ 新增」或「編輯」往右展開） -->
+        <div id="projectDocFormPane" class="hidden p-5 bg-slate-50/70 min-w-0 overflow-y-auto max-h-[75vh]">
+          <form id="projectDocForm" class="space-y-3.5">
+            <input type="hidden" id="projDocEditId" value="" />
+            <input type="hidden" id="projDocCreatedDate" value="" />
+
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-gray-200">
+              <h4 id="projDocFormHeading" class="text-sm font-bold text-gray-900">新增收/發文紀錄</h4>
+              <button type="button" onclick="window.app.closeProjectDocForm()"
+                class="text-xs text-gray-500 hover:text-gray-800 px-2 py-1 rounded hover:bg-gray-200/70 transition">
+                ✕ 收合分頁
+              </button>
+            </div>
+
+            <!-- 可勾選的收文／發文（2 選 1） -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1.5">公文類別</label>
+              <div class="flex items-center gap-4">
+                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-300 bg-white cursor-pointer select-none text-sm font-semibold text-gray-800">
+                  <input type="checkbox" id="projDocTypeInCb" onchange="window.app.pickProjectDocFormType('收文')"
+                    class="w-4 h-4 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5]" />
+                  <span>收文</span>
+                </label>
+                <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-300 bg-white cursor-pointer select-none text-sm font-semibold text-gray-800">
+                  <input type="checkbox" id="projDocTypeOutCb" onchange="window.app.pickProjectDocFormType('發文')"
+                    class="w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
+                  <span>發文</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 主旨（非必填） -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">主旨（選填）</label>
+              <input type="text" id="projDocSubjectInput" maxlength="200" lang="zh-TW" inputmode="text"
+                placeholder="請輸入公文主旨..."
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+            </div>
+
+            <!-- 文號（非必填） -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">文號（選填）</label>
+              <input type="text" id="projDocNumberInput" maxlength="100" lang="zh-TW" inputmode="text"
+                placeholder="例如：南市地徵字第1150012345號"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+            </div>
+
+            <!-- 期限（非必填：可直接選日期，或輸入天數自動計算「新增日期＋輸入天數」） -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="block text-xs font-semibold text-gray-700">期限（選填）</label>
+                <span id="projDocBaseDateHint" class="text-[11px] text-gray-400 tabular-nums"></span>
+              </div>
+              <div class="grid grid-cols-12 gap-2 items-center">
+                <div class="col-span-7">
+                  <input type="date" id="projDocDeadlineInput" oninput="window.app.onProjectDocDeadlineDateChange()"
+                    onchange="window.app.onProjectDocDeadlineDateChange()"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+                </div>
+                <div class="col-span-5 relative">
+                  <input type="number" id="projDocDeadlineDaysInput" min="0" max="999" step="1"
+                    oninput="window.app.onProjectDocDeadlineDaysInput(this.value)"
+                    placeholder="輸入天數"
+                    class="w-full px-3 py-2 pr-8 border border-gray-300 rounded-lg text-sm bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/30 focus:border-[#4F46E5]" />
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">天</span>
+                </div>
+              </div>
+              <p class="text-[11px] text-gray-500">可直接點選日期，或輸入天數自動計算為「新增日期＋輸入天數」；清空日期即不設期限。</p>
+            </div>
+
+            <!-- 期限提醒成員（僅當有填寫期限時才顯示） -->
+            <div id="projDocNotifyWrap" class="hidden p-3 rounded-lg bg-amber-50/70 border border-amber-200 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <label class="text-xs font-bold text-amber-900">期限提醒的成員（可複選）</label>
+                <div class="flex items-center gap-2 text-[11px]">
+                  <button type="button" onclick="window.app.checkProjectDocAssignees()" class="text-[#4F46E5] hover:underline font-semibold">本案成員</button>
+                  <span class="text-gray-300">|</span>
+                  <button type="button" onclick="window.app.toggleAllProjectDocNotify(true)" class="text-[#4F46E5] hover:underline">全選</button>
+                  <span class="text-gray-300">|</span>
+                  <button type="button" onclick="window.app.toggleAllProjectDocNotify(false)" class="text-gray-500 hover:underline">清除</button>
+                </div>
+              </div>
+              <div id="projDocNotifyMembersList" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto bg-white p-2 rounded-md border border-amber-200/80"></div>
+            </div>
+
+            <div id="projectDocFormError" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+            <div class="pt-2 flex items-center justify-between gap-2 border-t border-gray-200">
+              <div>
+                <button type="button" id="projDocDeleteBtn" onclick="window.app.deleteProjectDoc()"
+                  class="hidden px-3 py-1.5 rounded-lg border border-red-300 bg-white text-red-600 text-xs font-semibold hover:bg-red-50 transition">
+                  刪除
+                </button>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="projDocToggleCompleteBtn" onclick="window.app.toggleCompleteCurrentEditingDoc()"
+                  class="hidden px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition">
+                  標記完成
+                </button>
+                <button type="button" onclick="window.app.closeProjectDocForm()"
+                  class="px-3.5 py-1.5 rounded-lg border border-gray-300 bg-white text-gray-700 text-xs font-medium hover:bg-gray-50 transition">
+                  取消
+                </button>
+                <button type="submit" id="projDocSaveBtn"
+                  class="px-4 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shadow-xs transition">
+                  儲存
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- 早期防卡死錯誤監聽 -->
   <script>
     window.__initDone = false;
@@ -1457,6 +1628,8 @@
       approvalFilterUserId: 'all',
       approvalFilterMonth: '',
       approvalFilterDate: '',
+      missingFilterUserId: 'all',
+      missingFilterStatus: 'all',
       showHiddenRejected: false,
       selectedApprovalDeleteIds: new Set(),
       overviewViewUserId: '',
@@ -1469,6 +1642,17 @@
       meetingYear: new Date().getFullYear(),
       meetingScrollMonth: '',
       meetingSubscribed: false,
+      quickFillDateCache: {},
+      entryQuickFillItems: [],
+      projectDocuments: [],
+      projectDocsCompletedCache: {},
+      projectDocModalProjectId: '',
+      projectDocModalTab: '收文',
+      projectDocShowCompleted: false,
+      projectDocFormOpen: false,
+      projectDocFormType: '收文',
+      dailyProjectReminderExpanded: true,
+      dailyDocReminderExpanded: false,
       reportMode: 'daily',
       reportDate: '',
       reportWeekStart: '',
@@ -2491,7 +2675,9 @@
           break;
         }
         case 'approvals': {
-          if (state.approvalFilterDate) {
+          if (state.approvalTab === 'missing') {
+            needMinDate = '2026-12-01';
+          } else if (state.approvalFilterDate) {
             needMinDate = `${String(state.approvalFilterDate).slice(0, 4)}-01-01`;
           } else if (state.approvalFilterMonth) {
             needMinDate = `${String(state.approvalFilterMonth).slice(0, 4)}-01-01`;
@@ -2652,7 +2838,23 @@
 
       // 3. 車輛使用表（vehicleSchedules）與通訊錄（contactUnits / contacts）不再於登入時讀取，
       //    改由 navigate(page) -> ensurePageDataLoaded(page) 點進去才載入
-      state.unsubscribers.push(subEntries, subDaily);
+      // 3. 專案收/發文（僅即時監聽未完成公文，單欄位查詢免複合索引且讀取量極低）
+      state.projectDocsCompletedCache = {};
+      const subProjectDocs = onSnapshot(
+        query(colRef('projectDocuments'), where('completed', '==', false)),
+        (snap) => {
+          state.projectDocuments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (state.activePage === 'daily' || state.activePage === 'projects') renderApp();
+          if (state.projectDocModalProjectId && !document.getElementById('projectDocModal')?.classList.contains('hidden')) {
+            renderProjectDocModalList();
+          }
+        },
+        (err) => {
+          console.error('projectDocuments snapshot error:', err);
+        }
+      );
+
+      state.unsubscribers.push(subEntries, subDaily, subProjectDocs);
 
       // 若目前正好停留在需按需載入的頁面，立即補觸發
       ensurePageDataLoaded(state.activePage);
@@ -2980,22 +3182,7 @@
         .filter(e => !isLeaveEntry(e) && e.workDate >= thisWeekDates[0] && e.workDate <= thisWeekDates[6])
         .reduce((s, e) => s + getEntryHours(e), 0);
 
-      const urgentProjects = getUrgentDeadlineProjects();
-      const urgentBanner = urgentProjects.length > 0 ? `
-        <div class="mb-5 p-4 rounded-[10px] bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-start gap-3">
-            <span class="w-6 h-6 rounded-full bg-amber-200 text-amber-900 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">!</span>
-            <div>
-              <div class="text-sm font-semibold text-amber-900">專案期限提醒（剩餘 7 個工作天以內）</div>
-              <div class="text-xs text-amber-800 mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                ${urgentProjects.map(p => `
-                  <span>• <strong>${escapeHtml(p.name)}</strong>（${p.daysLeft < 0 ? `已逾期 ${Math.abs(p.daysLeft)} 天` : p.daysLeft === 0 ? '今日到期' : `剩餘 ${p.daysLeft} 工作天`}，期限 ${escapeHtml(p.deadline)}）</span>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-        </div>
-      ` : '';
+      const urgentBanner = renderDailyDeadlineRemindersHtml();
 
       const weekStripHtml = weekDates.map(d => {
         const dayEnts = myEntries.filter(e => e.workDate === d);
@@ -4620,9 +4807,92 @@
         .sort((a, b) => (b.workDate || '').localeCompare(a.workDate || ''));
     }
 
+    // 計算「缺日報提醒」：自 115 年 12 月 1 日（2026-12-01）起至昨日，僅計週一至週五，排除國定假日與今日
+    const MISSING_REPORT_START_DATE = '2026-12-01';
+
+    function buildMissingDailyReportRows() {
+      const today = getTodayStr();
+      const yesterday = addDays(today, -1);
+      if (yesterday < MISSING_REPORT_START_DATE) {
+        return { startDate: MISSING_REPORT_START_DATE, endDate: yesterday, checkDates: [], rows: [], totalDays: 0 };
+      }
+
+      const checkDates = [];
+      let cur = MISSING_REPORT_START_DATE;
+      while (cur <= yesterday) {
+        const wd = getWeekdayIdx(cur);
+        const isWeekday = wd >= 1 && wd <= 5;
+        const holidayName = typeof getHolidayName === 'function' ? getHolidayName(cur) : '';
+        if (isWeekday && !holidayName) {
+          checkDates.push(cur);
+        }
+        cur = addDays(cur, 1);
+      }
+
+      // 預先彙整每個成員在各日期是否已有填寫明細與工時
+      const entryInfoMap = new Map(); // `${uid}_${date}` -> { count, hours, hasLeave }
+      (state.timeEntries || []).forEach(e => {
+        if (!e.workDate || e.workDate < MISSING_REPORT_START_DATE || e.workDate > yesterday) return;
+        const key = `${e.userId}_${e.workDate}`;
+        const prev = entryInfoMap.get(key) || { count: 0, hours: 0, hasLeave: false };
+        prev.count += 1;
+        if (isLeaveEntry(e)) prev.hasLeave = true;
+        else prev.hours = Math.round((prev.hours + getEntryHours(e)) * 100) / 100;
+        entryInfoMap.set(key, prev);
+      });
+
+      const rows = [];
+      let totalDays = 0;
+
+      state.users.forEach(u => {
+        const missingItems = [];
+        checkDates.forEach(dateStr => {
+          const st = getDayStatus(u.id, dateStr);
+          if (st === 'submitted' || st === 'approved') return;
+
+          const entInfo = entryInfoMap.get(`${u.id}_${dateStr}`) || null;
+          let statusType = 'empty';
+          let statusLabel = '完全未填';
+          if (st === 'rejected') {
+            statusType = 'rejected';
+            statusLabel = '已退回未重送';
+          } else if (entInfo && entInfo.count > 0) {
+            statusType = 'draft';
+            statusLabel = entInfo.hasLeave
+              ? (entInfo.hours > 0 ? `草稿未送（${formatNumClean(entInfo.hours)}h＋假）` : '草稿未送（休假）')
+              : `草稿未送（${formatNumClean(entInfo.hours)}h）`;
+          }
+
+          missingItems.push({
+            dateStr,
+            weekday: getWeekdayLabel(dateStr),
+            statusType,
+            statusLabel,
+          });
+        });
+
+        if (missingItems.length > 0) {
+          totalDays += missingItems.length;
+          rows.push({
+            user: u,
+            userId: u.id,
+            userName: getUserDisplayName(u),
+            items: missingItems.reverse(), // 近期日期排前面
+          });
+        }
+      });
+
+      rows.sort((a, b) => b.items.length - a.items.length || a.userName.localeCompare(b.userName, 'zh-Hant'));
+      return { startDate: MISSING_REPORT_START_DATE, endDate: yesterday, checkDates, rows, totalDays };
+    }
+
     function renderApprovalsPage() {
-      const isHistory = state.approvalTab === 'history';
+      const tab = state.approvalTab || 'pending';
+      const isPending = tab === 'pending';
+      const isMissing = tab === 'missing';
+      const isHistory = tab === 'history';
       const superMgr = isSuperManager();
+
       const subs = isHistory
         ? getFilteredApprovalHistory()
         : state.dailySubmissions
@@ -4632,18 +4902,36 @@
       const pendingCount = state.dailySubmissions.filter(s => s.status === 'submitted').length;
       const selectedCount = subs.filter(s => state.selectedApprovalDeleteIds.has(s.id)).length;
 
+      // 缺日報統計
+      const missingData = buildMissingDailyReportRows();
+      const filteredMissingRows = missingData.rows
+        .filter(r => state.missingFilterUserId === 'all' || r.userId === state.missingFilterUserId)
+        .map(r => ({
+          ...r,
+          items: state.missingFilterStatus === 'all'
+            ? r.items
+            : r.items.filter(it => it.statusType === state.missingFilterStatus),
+        }))
+        .filter(r => r.items.length > 0);
+      const filteredMissingTotalDays = filteredMissingRows.reduce((s, r) => s + r.items.length, 0);
+
       return `
         <div class="space-y-6">
           <div>
             <h1 class="page-title">審核管理</h1>
-            <p class="muted-text mt-1">檢視成員每日工時與休假明細（含代理人），核准或退回日報（退回時原因為選填）。</p>
+            <p class="muted-text mt-1">檢視成員每日工時與休假明細（含代理人）、追蹤未送出日報，核准或退回日報（退回時原因為選填）。</p>
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 pb-3">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <button type="button" onclick="window.app.setApprovalTab('pending')"
-                class="px-4 py-2 rounded-lg text-sm font-semibold transition ${!isHistory ? 'bg-[#EEF2FF] text-[#4F46E5]' : 'text-gray-600 hover:bg-gray-100'}">
+                class="px-4 py-2 rounded-lg text-sm font-semibold transition ${isPending ? 'bg-[#EEF2FF] text-[#4F46E5]' : 'text-gray-600 hover:bg-gray-100'}">
                 待審核（${pendingCount}）
+              </button>
+              <button type="button" onclick="window.app.setApprovalTab('missing')"
+                class="px-4 py-2 rounded-lg text-sm font-semibold transition inline-flex items-center gap-1.5 ${isMissing ? 'bg-red-50 text-red-700' : 'text-gray-600 hover:bg-gray-100'}">
+                <span>缺日報提醒</span>
+                ${missingData.totalDays > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${isMissing ? 'bg-red-600 text-white' : 'bg-red-100 text-red-700'}">${missingData.rows.length}人/${missingData.totalDays}日</span>` : '<span class="text-xs font-normal text-emerald-600">(0)</span>'}
               </button>
               <button type="button" onclick="window.app.setApprovalTab('history')"
                 class="px-4 py-2 rounded-lg text-sm font-semibold transition ${isHistory ? 'bg-[#EEF2FF] text-[#4F46E5]' : 'text-gray-600 hover:bg-gray-100'}">
@@ -4681,145 +4969,223 @@
             ` : ''}
           </div>
 
-          ${isHistory ? `
-            <div class="card p-4 space-y-3">
-              <div class="flex flex-wrap items-end gap-3">
-                <div>
-                  <label class="block text-[11px] font-semibold text-gray-500 mb-1">依人員篩選</label>
-                  <select onchange="window.app.setApprovalFilterUser(this.value)"
-                    class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white min-w-[140px]">
-                    <option value="all" ${state.approvalFilterUserId === 'all' ? 'selected' : ''}>全部成員</option>
-                    ${state.users.map(u => `
-                      <option value="${u.id}" ${state.approvalFilterUserId === u.id ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}</option>
-                    `).join('')}
-                  </select>
+          ${isMissing ? `
+            <div class="space-y-4">
+              <!-- 規則提示與人員／狀態篩選 -->
+              <div class="card p-4 space-y-3">
+                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-2 flex-wrap">
+                  <span>
+                    <strong>檢核規則：</strong>自 <strong>115 年 12 月 1 日（${missingData.startDate}）</strong>起至昨日（<strong>${missingData.endDate >= missingData.startDate ? missingData.endDate : '尚無'}</strong>），僅檢核<strong>週一至週五</strong>工作日，已自動排除<strong>國定假日</strong>與<strong>今日</strong>（共檢核 ${missingData.checkDates.length} 個工作日）。
+                  </span>
                 </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-gray-500 mb-1">依月份篩選</label>
-                  <input type="month" value="${escapeHtml(state.approvalFilterMonth)}" onchange="window.app.setApprovalFilterMonth(this.value)"
-                    class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" />
+                <div class="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-gray-500 mb-1">依人員篩選</label>
+                    <select onchange="window.app.setMissingFilterUser(this.value)"
+                      class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white min-w-[140px]">
+                      <option value="all" ${state.missingFilterUserId === 'all' ? 'selected' : ''}>全部成員</option>
+                      ${state.users.map(u => `
+                        <option value="${u.id}" ${state.missingFilterUserId === u.id ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}</option>
+                      `).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-gray-500 mb-1">依狀態篩選</label>
+                    <select onchange="window.app.setMissingFilterStatus(this.value)"
+                      class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white min-w-[150px]">
+                      <option value="all" ${state.missingFilterStatus === 'all' ? 'selected' : ''}>全部未送出</option>
+                      <option value="empty" ${state.missingFilterStatus === 'empty' ? 'selected' : ''}>完全未填</option>
+                      <option value="draft" ${state.missingFilterStatus === 'draft' ? 'selected' : ''}>草稿未送出</option>
+                      <option value="rejected" ${state.missingFilterStatus === 'rejected' ? 'selected' : ''}>已退回未重送</option>
+                    </select>
+                  </div>
+                  <button type="button" onclick="window.app.clearMissingFilters()"
+                    class="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium">
+                    清除篩選
+                  </button>
+                  <span class="text-xs text-gray-500 ml-auto tabular-nums">
+                    共 <strong>${filteredMissingRows.length}</strong> 位成員、<strong>${filteredMissingTotalDays}</strong> 筆未送出日報
+                  </span>
                 </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-gray-500 mb-1">依日期篩選</label>
-                  <input type="date" value="${escapeHtml(state.approvalFilterDate)}" onchange="window.app.setApprovalFilterDate(this.value)"
-                    class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" />
-                </div>
-                <button type="button" onclick="window.app.clearApprovalFilters()"
-                  class="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium">
-                  清除篩選
-                </button>
-                ${superMgr ? `
-                  <label class="inline-flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5 cursor-pointer select-none">
-                    <input type="checkbox" ${state.showHiddenRejected ? 'checked' : ''} onchange="window.app.toggleShowHiddenRejected(this.checked)"
-                      class="rounded border-gray-300 text-red-600 focus:ring-red-500" />
-                    <span>顯示已隱藏之歷史審核紀錄</span>
-                  </label>
-                ` : ''}
-                <span class="text-xs text-gray-400 ml-auto">共 ${subs.length} 筆符合紀錄</span>
               </div>
-              ${state.approvalDeleteMode ? `
-                <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                  <strong>刪除並退回模式：</strong>請勾選下方欲刪除並退回的審核紀錄。執行後將從審核紀錄移除並退回給該成員，同時連動處理相對應之工時明細、加班統計、月報表與休假資料。
+
+              ${filteredMissingRows.length === 0 ? `
+                <div class="card py-14 text-center">
+                  <div class="text-sm font-semibold text-emerald-700">太棒了！目前篩選條件下沒有未送出日報的成員</div>
+                  <p class="text-xs text-gray-400 mt-1">所有應檢核工作日（${missingData.startDate} ～ ${missingData.endDate}）皆已送出或審核通過。</p>
                 </div>
-              ` : ''}
-            </div>
-          ` : ''}
-
-          ${subs.length === 0 ? `
-            <div class="card py-14 text-center">
-              <div class="text-sm font-semibold text-gray-700">${!isHistory ? '目前沒有待審核的日報' : '查無符合條件的審核紀錄'}</div>
-              <p class="text-xs text-gray-400 mt-1">${!isHistory ? '成員送出日報後會即時顯示於此清單中。' : '請調整上方篩選條件，或等待有新的審核紀錄產生。'}</p>
-            </div>
-          ` : `
-            <div class="space-y-3">
-              ${subs.map(s => {
-                const u = getUserById(s.userId);
-                const uName = getUserDisplayName(u);
-                const dayEntries = state.timeEntries.filter(e => e.userId === s.userId && e.workDate === s.workDate);
-                const workH = dayEntries.filter(e => !isLeaveEntry(e)).reduce((sum, e) => sum + getEntryHours(e), 0);
-                const hasFull = dayEntries.some(isFullDayLeave);
-                const expanded = state.expandedApprovalIds.has(s.id);
-                const isChecked = state.selectedApprovalDeleteIds.has(s.id);
-                const isLockedSub = s.status === 'submitted' || s.status === 'approved';
-
-                return `
-                  <div class="card overflow-hidden ${isHistory && state.approvalDeleteMode && isChecked ? 'ring-2 ring-red-400 border-red-300' : ''}">
-                    <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div class="flex items-center gap-3 flex-wrap">
-                        ${isHistory && state.approvalDeleteMode ? `
-                          <input type="checkbox" ${isChecked ? 'checked' : ''}
-                            onchange="window.app.toggleApprovalDeleteSelect('${s.id}', this.checked)"
-                            class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500 cursor-pointer shrink-0" />
-                        ` : ''}
-                        <span class="w-8 h-8 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center">${escapeHtml(uName.slice(0, 1))}</span>
-                        <div>
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-sm font-bold text-gray-900">${escapeHtml(uName)}</span>
-                            <span class="text-xs text-gray-500 tabular-nums">${escapeHtml(s.workDate)}（${getWeekdayLabel(s.workDate)}）</span>
-                            ${getStatusBadgeHtml(s.status)}
-                            ${s.hiddenFromHistory ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500">原已隱藏</span>' : ''}
-                          </div>
-                          <div class="text-xs text-gray-500 mt-0.5">
-                            ${hasFull ? '整天休假' : `工作合計 ${formatHoursShort(workH)}`} · 共 ${dayEntries.length} 筆明細
-                            ${s.status === 'rejected' && s.rejectReason ? `<span class="text-red-600 ml-2">退回原因：${escapeHtml(s.rejectReason)}</span>` : ''}
-                          </div>
+              ` : `
+                <div class="space-y-3">
+                  ${filteredMissingRows.map(r => `
+                    <div class="card p-4 sm:px-5 space-y-2.5">
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2.5">
+                          <span class="w-8 h-8 rounded-full bg-red-50 text-red-700 font-bold text-xs flex items-center justify-center shrink-0">${escapeHtml(r.userName.slice(0, 1))}</span>
+                          <span class="text-sm font-bold text-gray-900">${escapeHtml(r.userName)}</span>
+                          <span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold tabular-nums">缺 ${r.items.length} 日</span>
                         </div>
                       </div>
                       <div class="flex items-center gap-2 flex-wrap">
-                        <button type="button" onclick="window.app.toggleApprovalExpand('${s.id}')" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50">
-                          ${expanded ? '收合明細' : '查看明細'}
-                        </button>
-                        ${s.status === 'submitted' ? `
-                          <button type="button" onclick="window.app.approveSubmission('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-                            核准
-                          </button>
-                          <button type="button" onclick="window.app.openRejectModal('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
-                            退回
-                          </button>
-                        ` : ''}
-                        ${superMgr && isLockedSub ? `
-                          <button type="button" onclick="window.app.unlockDailySubmission('${s.userId}', '${s.workDate}')"
-                            class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition">
-                            解除鎖定
-                          </button>
-                        ` : ''}
-                        ${superMgr && s.status === 'rejected' ? `
-                          <button type="button" onclick="window.app.removeRejectedSubmission('${s.id}')"
-                            class="px-3 py-1.5 rounded-lg border border-red-300 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold transition">
-                            移除退回紀錄
-                          </button>
-                        ` : ''}
-                      </div>
-                    </div>
-                    ${expanded ? `
-                      <div class="border-t border-gray-100 bg-gray-50/50 divide-y divide-gray-100">
-                        ${dayEntries.length === 0 ? '<div class="px-5 py-4 text-xs text-gray-400">無明細紀錄</div>' : dayEntries.map(e => {
-                          const leave = isLeaveEntry(e);
-                          const full = isFullDayLeave(e);
-                          const leaveInfo = leave ? getLeaveInfo(e) : null;
-                          const p = leave ? null : getProjectById(e.projectId);
-                          const note = getEntryNote(e);
-                          const proxyName = leave ? getLeaveProxyDisplayName(e) : '';
+                        ${r.items.map(it => {
+                          const badgeCls = it.statusType === 'empty'
+                            ? 'bg-red-50 border-red-200 text-red-700'
+                            : it.statusType === 'draft'
+                              ? 'bg-orange-50 border-orange-200 text-orange-800'
+                              : 'bg-rose-100 border-rose-300 text-rose-800';
                           return `
-                            <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
-                              <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${leave ? '#64748B' : escapeHtml(p?.color || '#9CA3AF')}"></span>
-                                <span class="font-medium text-gray-900 break-words">${leave ? escapeHtml(leaveInfo?.leaveType || '休假') : escapeHtml(p?.name || '已刪除專案')}</span>
-                                ${leave && full ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">整天</span>' : ''}
-                                ${leave && !full && leaveInfo && leaveInfo.timeRange ? `<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">${escapeHtml(leaveInfo.timeRange)}</span>` : ''}
-                                ${proxyName ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">代理人：${escapeHtml(proxyName)}</span>` : ''}
-                                <span class="text-xs text-gray-500">${note ? escapeHtml(note) : '無備註'}</span>
-                              </div>
-                              <span class="font-bold text-gray-800 tabular-nums shrink-0">${full ? '整天休假' : formatHoursShort(getEntryHours(e))}</span>
-                            </div>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs tabular-nums ${badgeCls}">
+                              <span class="font-bold">${escapeHtml(it.dateStr)}（${escapeHtml(it.weekday)}）</span>
+                              <span class="text-[11px] opacity-90">${escapeHtml(it.statusLabel)}</span>
+                            </span>
                           `;
                         }).join('')}
                       </div>
-                    ` : ''}
-                  </div>
-                `;
-              }).join('')}
+                    </div>
+                  `).join('')}
+                </div>
+              `}
             </div>
+          ` : `
+            ${isHistory ? `
+              <div class="card p-4 space-y-3">
+                <div class="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-gray-500 mb-1">依人員篩選</label>
+                    <select onchange="window.app.setApprovalFilterUser(this.value)"
+                      class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white min-w-[140px]">
+                      <option value="all" ${state.approvalFilterUserId === 'all' ? 'selected' : ''}>全部成員</option>
+                      ${state.users.map(u => `
+                        <option value="${u.id}" ${state.approvalFilterUserId === u.id ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}</option>
+                      `).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-gray-500 mb-1">依月份篩選</label>
+                    <input type="month" value="${escapeHtml(state.approvalFilterMonth)}" onchange="window.app.setApprovalFilterMonth(this.value)"
+                      class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-gray-500 mb-1">依日期篩選</label>
+                    <input type="date" value="${escapeHtml(state.approvalFilterDate)}" onchange="window.app.setApprovalFilterDate(this.value)"
+                      class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white" />
+                  </div>
+                  <button type="button" onclick="window.app.clearApprovalFilters()"
+                    class="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium">
+                    清除篩選
+                  </button>
+                  ${superMgr ? `
+                    <label class="inline-flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5 cursor-pointer select-none">
+                      <input type="checkbox" ${state.showHiddenRejected ? 'checked' : ''} onchange="window.app.toggleShowHiddenRejected(this.checked)"
+                        class="rounded border-gray-300 text-red-600 focus:ring-red-500" />
+                      <span>顯示已隱藏之歷史審核紀錄</span>
+                    </label>
+                  ` : ''}
+                  <span class="text-xs text-gray-400 ml-auto">共 ${subs.length} 筆符合紀錄</span>
+                </div>
+                ${state.approvalDeleteMode ? `
+                  <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                    <strong>刪除並退回模式：</strong>請勾選下方欲刪除並退回的審核紀錄。執行後將從審核紀錄移除並退回給該成員，同時連動處理相對應之工時明細、加班統計、月報表與休假資料。
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
+            ${subs.length === 0 ? `
+              <div class="card py-14 text-center">
+                <div class="text-sm font-semibold text-gray-700">${!isHistory ? '目前沒有待審核的日報' : '查無符合條件的審核紀錄'}</div>
+                <p class="text-xs text-gray-400 mt-1">${!isHistory ? '成員送出日報後會即時顯示於此清單中。' : '請調整上方篩選條件，或等待有新的審核紀錄產生。'}</p>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                ${subs.map(s => {
+                  const u = getUserById(s.userId);
+                  const uName = getUserDisplayName(u);
+                  const dayEntries = state.timeEntries.filter(e => e.userId === s.userId && e.workDate === s.workDate);
+                  const workH = dayEntries.filter(e => !isLeaveEntry(e)).reduce((sum, e) => sum + getEntryHours(e), 0);
+                  const hasFull = dayEntries.some(isFullDayLeave);
+                  const expanded = state.expandedApprovalIds.has(s.id);
+                  const isChecked = state.selectedApprovalDeleteIds.has(s.id);
+                  const isLockedSub = s.status === 'submitted' || s.status === 'approved';
+
+                  return `
+                    <div class="card overflow-hidden ${isHistory && state.approvalDeleteMode && isChecked ? 'ring-2 ring-red-400 border-red-300' : ''}">
+                      <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 flex-wrap">
+                          ${isHistory && state.approvalDeleteMode ? `
+                            <input type="checkbox" ${isChecked ? 'checked' : ''}
+                              onchange="window.app.toggleApprovalDeleteSelect('${s.id}', this.checked)"
+                              class="w-4 h-4 rounded border-gray-300 text-red-600 focus:ring-red-500 cursor-pointer shrink-0" />
+                          ` : ''}
+                          <span class="w-8 h-8 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center">${escapeHtml(uName.slice(0, 1))}</span>
+                          <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                              <span class="text-sm font-bold text-gray-900">${escapeHtml(uName)}</span>
+                              <span class="text-xs text-gray-500 tabular-nums">${escapeHtml(s.workDate)}（${getWeekdayLabel(s.workDate)}）</span>
+                              ${getStatusBadgeHtml(s.status)}
+                              ${s.hiddenFromHistory ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500">原已隱藏</span>' : ''}
+                            </div>
+                            <div class="text-xs text-gray-500 mt-0.5">
+                              ${hasFull ? '整天休假' : `工作合計 ${formatHoursShort(workH)}`} · 共 ${dayEntries.length} 筆明細
+                              ${s.status === 'rejected' && s.rejectReason ? `<span class="text-red-600 ml-2">退回原因：${escapeHtml(s.rejectReason)}</span>` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <button type="button" onclick="window.app.toggleApprovalExpand('${s.id}')" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50">
+                            ${expanded ? '收合明細' : '查看明細'}
+                          </button>
+                          ${s.status === 'submitted' ? `
+                            <button type="button" onclick="window.app.approveSubmission('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                              核准
+                            </button>
+                            <button type="button" onclick="window.app.openRejectModal('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
+                              退回
+                            </button>
+                          ` : ''}
+                          ${superMgr && isLockedSub ? `
+                            <button type="button" onclick="window.app.unlockDailySubmission('${s.userId}', '${s.workDate}')"
+                              class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition">
+                              解除鎖定
+                            </button>
+                          ` : ''}
+                          ${superMgr && s.status === 'rejected' ? `
+                            <button type="button" onclick="window.app.removeRejectedSubmission('${s.id}')"
+                              class="px-3 py-1.5 rounded-lg border border-red-300 bg-white hover:bg-red-50 text-red-600 text-xs font-semibold transition">
+                              移除退回紀錄
+                            </button>
+                          ` : ''}
+                        </div>
+                      </div>
+                      ${expanded ? `
+                        <div class="border-t border-gray-100 bg-gray-50/50 divide-y divide-gray-100">
+                          ${dayEntries.length === 0 ? '<div class="px-5 py-4 text-xs text-gray-400">無明細紀錄</div>' : dayEntries.map(e => {
+                            const leave = isLeaveEntry(e);
+                            const full = isFullDayLeave(e);
+                            const leaveInfo = leave ? getLeaveInfo(e) : null;
+                            const p = leave ? null : getProjectById(e.projectId);
+                            const note = getEntryNote(e);
+                            const proxyName = leave ? getLeaveProxyDisplayName(e) : '';
+                            return `
+                              <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
+                                <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+                                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${leave ? '#64748B' : escapeHtml(p?.color || '#9CA3AF')}"></span>
+                                  <span class="font-medium text-gray-900 break-words">${leave ? escapeHtml(leaveInfo?.leaveType || '休假') : escapeHtml(p?.name || '已刪除專案')}</span>
+                                  ${leave && full ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">整天</span>' : ''}
+                                  ${leave && !full && leaveInfo && leaveInfo.timeRange ? `<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">${escapeHtml(leaveInfo.timeRange)}</span>` : ''}
+                                  ${proxyName ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">代理人：${escapeHtml(proxyName)}</span>` : ''}
+                                  <span class="text-xs text-gray-500">${note ? escapeHtml(note) : '無備註'}</span>
+                                </div>
+                                <span class="font-bold text-gray-800 tabular-nums shrink-0">${full ? '整天休假' : formatHoursShort(getEntryHours(e))}</span>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
           `}
         </div>
       `;
@@ -5819,6 +6185,10 @@
                   ? p.assignedUserIds.map(id => getUserById(id)).filter(Boolean)
                   : null;
                 const daysLeft = (!p.archived && p.deadline) ? calcBusinessDaysRemaining(p.deadline) : null;
+                const openDocCnt = (state.projectDocuments || []).filter(d => d.projectId === p.id && !d.completed).length;
+                const docBadgeHtml = openDocCnt > 0
+                  ? '<span class="px-1.5 py-0.5 rounded-full bg-[#4F46E5] text-white text-[10px] font-bold tabular-nums">' + openDocCnt + '</span>'
+                  : '';
                 let deadlineHtml = '<span class="text-xs text-gray-400">未設期限</span>';
                 if (p.archived) {
                   deadlineHtml = p.deadline
@@ -5851,7 +6221,12 @@
                           : assignees.map(u => `<span class="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-medium">${escapeHtml(getUserDisplayName(u))}</span>`).join('')}
                       </div>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                      <button type="button" onclick="window.app.openProjectDocModal('${p.id}')"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-semibold text-[#4F46E5] transition">
+                        <span>收/發文</span>
+                        ${docBadgeHtml}
+                      </button>
                       <button type="button" onclick="window.app.openProjectModal('${p.id}')" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50">
                         編輯 / 配案
                       </button>
@@ -6028,6 +6403,235 @@
       }
     }
 
+    // 依會議／用車時間文字推算建議帶入工時
+    function inferQuickFillHours(timeType, customTime = '') {
+      if (timeType === '整天') return '8';
+      if (timeType === '上午' || timeType === '下午') return '4';
+      const raw = String(customTime || '').trim();
+      const m = raw.match(/(\d{1,2}):(\d{2})\s*[-~～]\s*(\d{1,2}):(\d{2})/);
+      if (m) {
+        const sMin = Number(m[1]) * 60 + Number(m[2]);
+        const eMin = Number(m[3]) * 60 + Number(m[4]);
+        if (eMin > sMin) {
+          const lunch = Math.max(0, Math.min(eMin, 810) - Math.max(sMin, 720));
+          const hrs = Math.round(((eMin - sMin - lunch) / 60) * 2) / 2;
+          if (hrs >= 0.5 && hrs <= 16) return formatNumClean(hrs);
+        }
+      }
+      return '2';
+    }
+
+    // 按需讀取指定日期的會議與用車紀錄（僅單日單欄位查詢＋記憶體快取，極省讀取量）
+    async function loadQuickFillSchedulesForDate(dateStr) {
+      const wrap = document.getElementById('entryScheduleQuickFillWrap');
+      const listEl = document.getElementById('entryScheduleQuickFillList');
+      if (!wrap || !listEl) return;
+
+      if (!dateStr || !state.authUser || state.entryModalMode !== 'work') {
+        wrap.classList.add('hidden');
+        listEl.innerHTML = '';
+        state.entryQuickFillItems = [];
+        return;
+      }
+
+      const myUid = state.authUser.uid;
+      const myName = getUserDisplayName(state.profile || getUserById(myUid)).trim();
+      const isOnsite = isCurrentUserTainanOnsite();
+
+      const cache = state.quickFillDateCache[dateStr] || {};
+      let dayMeetings = state.meetingSubscribed
+        ? (state.meetingSchedules || []).filter(r => r.workDate === dateStr)
+        : (cache.meetings || null);
+      let dayVehicles = isOnsite
+        ? []
+        : (state.vehicleSubscribed
+            ? (state.vehicleSchedules || []).filter(r => r.workDate === dateStr)
+            : (cache.vehicles || null));
+
+      try {
+        const tasks = [];
+        if (dayMeetings === null) {
+          tasks.push(
+            getDocs(query(colRef('meetingSchedules'), where('workDate', '==', dateStr)))
+              .then(snap => {
+                dayMeetings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                state.quickFillDateCache[dateStr] = { ...(state.quickFillDateCache[dateStr] || {}), meetings: dayMeetings };
+              })
+          );
+        }
+        if (dayVehicles === null) {
+          tasks.push(
+            getDocs(query(colRef('vehicleSchedules'), where('workDate', '==', dateStr)))
+              .then(snap => {
+                dayVehicles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                state.quickFillDateCache[dateStr] = { ...(state.quickFillDateCache[dateStr] || {}), vehicles: dayVehicles };
+              })
+          );
+        }
+        if (tasks.length > 0) await Promise.all(tasks);
+      } catch (err) {
+        console.error('loadQuickFillSchedulesForDate error:', err);
+        dayMeetings = dayMeetings || [];
+        dayVehicles = dayVehicles || [];
+      }
+
+      // 確認查詢回來時日期與模式沒有被切換掉
+      const curDate = document.getElementById('entryDateInput')?.value || '';
+      if (curDate !== dateStr || state.entryModalMode !== 'work') return;
+
+      const items = [];
+      const activeProjects = state.projects.filter(p => !p.archived);
+      const meetingProj = activeProjects.find(p => (p.name || '').includes('會議')) || null;
+
+      (dayMeetings || []).forEach(rec => {
+        const ids = Array.isArray(rec.memberIds) ? rec.memberIds : [];
+        const names = getMeetingMemberNames(rec);
+        if (!ids.includes(myUid) && !names.includes(myName)) return;
+
+        const title = String(rec.title || '').trim() || '會議';
+        const timeText = getMeetingTimeLabel(rec);
+        const locNote = String(rec.locationNote || '').trim();
+        const noteText = [title, locNote].filter(Boolean).join('－');
+        items.push({
+          key: `m_${rec.id}`,
+          kind: 'meeting',
+          badge: '會議',
+          title,
+          subText: [timeText, locNote].filter(Boolean).join(' · '),
+          projectId: meetingProj ? meetingProj.id : '',
+          hours: inferQuickFillHours(rec.timeType, rec.customTime),
+          note: noteText,
+        });
+      });
+
+      (dayVehicles || []).forEach(rec => {
+        const ids = Array.isArray(rec.memberIds) ? rec.memberIds : [];
+        const names = getVehicleMemberNames(rec);
+        if (!ids.includes(myUid) && !names.includes(myName)) return;
+
+        const badgeText = getVehicleBadgeLabel(rec);
+        const locNote = String(rec.locationNote || '').trim();
+        // 嘗試依地點備註比對進行中專案名稱
+        const matchedProj = locNote
+          ? activeProjects.find(p => {
+              const pn = (p.name || '').trim();
+              if (!pn || pn.length < 2) return false;
+              const locKw = locNote.split(/[-－、\s]/)[0];
+              return locKw && locKw.length >= 2 && pn.includes(locKw);
+            })
+          : null;
+
+        items.push({
+          key: `v_${rec.id}`,
+          kind: 'vehicle',
+          badge: '用車',
+          title: locNote || '外出用車',
+          subText: badgeText,
+          projectId: matchedProj ? matchedProj.id : '',
+          hours: inferQuickFillHours(rec.timeType, rec.customTime),
+          note: locNote ? `外出用車：${locNote}` : `外出用車（${badgeText || '公務'}）`,
+        });
+      });
+
+      state.entryQuickFillItems = items;
+      if (items.length === 0) {
+        wrap.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      listEl.innerHTML = items.map((it, idx) => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-white border ${it.kind === 'meeting' ? 'border-teal-200' : 'border-indigo-200'}">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${it.kind === 'meeting' ? 'bg-teal-100 text-teal-800' : 'bg-indigo-100 text-[#4F46E5]'}">${it.badge}</span>
+              <span class="text-xs font-semibold text-gray-900 truncate">${escapeHtml(it.title)}</span>
+              ${it.subText ? `<span class="text-[11px] text-gray-500 truncate">(${escapeHtml(it.subText)})</span>` : ''}
+            </div>
+          </div>
+          <button type="button" data-quickfill-btn="${idx}" onclick="window.app.applyQuickFillSchedule(${idx})"
+            class="px-2.5 py-1 rounded-md bg-[#4F46E5] hover:bg-[#4338CA] text-white text-[11px] font-semibold shrink-0 transition">
+            ＋ 帶入工時
+          </button>
+        </div>
+      `).join('');
+      wrap.classList.remove('hidden');
+    }
+
+    // 執行一鍵帶入：優先填入空白的「專案 1」，否則填入空白額外列或新增「專案 2」並即時連動試算工時
+    function applyQuickFillSchedule(idx) {
+      const item = (state.entryQuickFillItems || [])[idx];
+      if (!item) return;
+
+      const proj = item.projectId ? getProjectById(item.projectId) : null;
+      if (proj && !state.entryProjectOptions.some(p => p.id === proj.id)) {
+        state.entryProjectOptions = [...state.entryProjectOptions, proj];
+      }
+
+      const mainPidEl = document.getElementById('entryProjectSelect');
+      const mainSearchEl = document.getElementById('entryProjectSearchInput');
+      const mainClearBtn = document.getElementById('entryProjectClearBtn');
+      const mainHoursEl = document.getElementById('entryHoursInput');
+      const mainNoteEl = document.getElementById('entryNoteInput');
+
+      const isMainEmpty = !mainPidEl.value && !mainSearchEl.value.trim() && !mainHoursEl.value.trim() && !mainNoteEl.value.trim();
+
+      if (isMainEmpty) {
+        // 自動填入「專案 1」
+        if (proj) {
+          mainPidEl.value = proj.id;
+          mainSearchEl.value = proj.name || '';
+          if (mainClearBtn) mainClearBtn.classList.remove('hidden');
+        }
+        mainHoursEl.value = item.hours || '';
+        mainNoteEl.value = item.note || '';
+      } else {
+        // 檢查是否已有最後一列空白額外列（例如當日已有工時點新增時自動產生之空白列），有則直接填入；否則新增下一列
+        const extraRows = Array.from(document.querySelectorAll('#onsiteExtraProjectsContainer .onsite-extra-row'));
+        const lastRow = extraRows.length > 0 ? extraRows[extraRows.length - 1] : null;
+        const isLastBlank = lastRow
+          && !lastRow.dataset.entryId
+          && !lastRow.querySelector('.onsite-extra-project-id')?.value
+          && !(lastRow.querySelector('.onsite-extra-project-search')?.value || '').trim()
+          && !(lastRow.querySelector('.onsite-extra-hours-input')?.value || '').trim()
+          && !(lastRow.querySelector('.onsite-extra-note-input')?.value || '').trim();
+
+        if (isLastBlank) {
+          if (proj) {
+            lastRow.querySelector('.onsite-extra-project-id').value = proj.id;
+            lastRow.querySelector('.onsite-extra-project-search').value = proj.name || '';
+            lastRow.querySelector('.onsite-extra-project-clear')?.classList.remove('hidden');
+          }
+          const hrsEl = lastRow.querySelector('.onsite-extra-hours-input');
+          const noteEl = lastRow.querySelector('.onsite-extra-note-input');
+          if (hrsEl) hrsEl.value = item.hours || '';
+          if (noteEl) noteEl.value = item.note || '';
+        } else {
+          addOnsiteProjectRow({
+            projectId: proj ? proj.id : '',
+            hours: item.hours || '',
+            note: item.note || '',
+          });
+        }
+      }
+
+      // 立即觸發試算工時／台南駐點結束時間重新計算
+      updateWorkEndTimePreview();
+
+      // 按鈕標示已帶入
+      const btn = document.querySelector(`#entryScheduleQuickFillList button[data-quickfill-btn="${idx}"]`);
+      if (btn) {
+        btn.textContent = '✓ 已帶入';
+        btn.className = 'px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0 transition';
+      }
+      showToast(
+        proj
+          ? `已帶入「${item.title}」（${item.hours}h）`
+          : `已帶入「${item.title}」備註與時數，請於欄位補選專案名稱`,
+        'success'
+      );
+    }
+    
     function clearOnsiteExtraProjectRows() {
       const container = document.getElementById('onsiteExtraProjectsContainer');
       if (!container) return;
@@ -6529,6 +7133,7 @@
         if (workTimeSec) workTimeSec.classList.add('hidden');
         if (onsiteAddBtn) onsiteAddBtn.classList.add('hidden');
         if (onsiteExtraWrap) onsiteExtraWrap.classList.add('hidden');
+        document.getElementById('entryScheduleQuickFillWrap')?.classList.add('hidden');
         if (makeupToggleWrap) makeupToggleWrap.classList.add('hidden');
         if (makeupSec) makeupSec.classList.add('hidden');
         const trialWrap = document.getElementById('workTrialCalcToggleWrap');
@@ -6569,6 +7174,7 @@
       }
       syncWorkTrialCalcUI();
       syncWorkMakeupPunchUI();
+      loadQuickFillSchedulesForDate(document.getElementById('entryDateInput')?.value || '');
         saveBtn.textContent = '儲存工時';
       }
     }
@@ -6732,6 +7338,9 @@
     document.getElementById('leaveFullDayCheckbox').addEventListener('change', syncLeaveFullDayUI);
     document.getElementById('entryMakeupPunchCheckbox')?.addEventListener('change', syncWorkMakeupPunchUI);
     document.getElementById('entryTrialCalcCheckbox')?.addEventListener('change', syncWorkTrialCalcUI);
+    document.getElementById('entryDateInput')?.addEventListener('change', (ev) => {
+ if (state.entryModalMode === 'work') loadQuickFillSchedulesForDate(ev.target.value);
+ });
     document.getElementById('entryHoursInput')?.addEventListener('input', updateWorkEndTimePreview);
     document.getElementById('leaveTypeSelect').addEventListener('change', syncLeaveTypeUI);
     document.getElementById('leaveStartTimeInput').addEventListener('input', updateLeaveEndTimePreview);
@@ -7994,14 +8603,590 @@
         dd.classList.add('hidden');
       }
     });
+    // ==================== 專案收/發文管理與日報雙期限提醒 ====================
+    function getMyUrgentProjectDocuments() {
+      const myUid = state.authUser?.uid || '';
+      if (!myUid) return [];
+      return (state.projectDocuments || [])
+        .filter(d =>
+          !d.completed &&
+          Boolean(d.deadline) &&
+          Array.isArray(d.notifyUserIds) &&
+          d.notifyUserIds.includes(myUid)
+        )
+        .map(d => ({ ...d, daysLeft: calcBusinessDaysRemaining(d.deadline) }))
+        .sort((a, b) => {
+          const da = a.daysLeft === null ? 9999 : a.daysLeft;
+          const db = b.daysLeft === null ? 9999 : b.daysLeft;
+          return da - db;
+        });
+    }
+
+    // 日報填寫頁：專案期限提醒（條列微放大＋收納未讀通知）＋ 收/發文期限提醒（預設隱藏＋可修改）
+    function renderDailyDeadlineRemindersHtml() {
+      const urgentProjList = getUrgentDeadlineProjects();
+      const urgentDocList = getMyUrgentProjectDocuments();
+      if (urgentProjList.length === 0 && urgentDocList.length === 0) return '';
+
+      const projOpen = state.dailyProjectReminderExpanded !== false;
+      const docOpen = Boolean(state.dailyDocReminderExpanded);
+
+      let projBannerHtml = '';
+      if (urgentProjList.length > 0) {
+        const projUnreadDot = !projOpen
+          ? '<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">' + urgentProjList.length + '</span>'
+          : '';
+        const projUnreadPill = !projOpen
+          ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-100 border border-red-200 text-red-700 text-xs font-bold"><span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>' + urgentProjList.length + ' 則未讀提醒</span>'
+          : '';
+
+        let projListHtml = '';
+        if (projOpen) {
+          const items = urgentProjList.map(p => {
+            const isOver = p.daysLeft < 0;
+            const statusText = isOver
+              ? '已逾期 ' + Math.abs(p.daysLeft) + ' 天'
+              : '剩餘 ' + p.daysLeft + ' 工作天';
+            return `
+              <li class="flex items-center justify-between gap-3 text-sm bg-white/90 px-3.5 py-2 rounded-lg border ${isOver ? 'border-red-200' : 'border-amber-200'}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(p.color || '#D97706')}"></span>
+                  <span class="font-bold text-gray-900 break-words">${escapeHtml(p.name)}</span>
+                </div>
+                <span class="shrink-0 text-xs sm:text-sm font-semibold tabular-nums ${isOver ? 'text-red-700' : 'text-amber-900'}">
+                  ${statusText}（期限 ${escapeHtml(p.deadline)}）
+                </span>
+              </li>
+            `;
+          }).join('');
+          projListHtml = '<ul class="px-4 pb-3.5 pt-2 border-t border-amber-200/80 space-y-2">' + items + '</ul>';
+        }
+
+        projBannerHtml = `
+          <div class="rounded-xl border border-amber-300 bg-amber-50/90 shadow-xs overflow-hidden">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+                <span class="relative inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-200 text-amber-900 font-bold text-xs shrink-0">
+                  !
+                  ${projUnreadDot}
+                </span>
+                <span class="text-sm font-bold text-amber-950">專案期限提醒（剩餘 7 個工作天以內）</span>
+                ${projUnreadPill}
+              </div>
+              <button type="button" onclick="window.app.toggleDailyProjectReminder()"
+                class="px-2.5 py-1 rounded-md border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 text-xs font-semibold shrink-0 transition">
+                ${projOpen ? '收納隱藏' : '展開檢視'}
+              </button>
+            </div>
+            ${projListHtml}
+          </div>
+        `;
+      }
+
+      let docBannerHtml = '';
+      if (urgentDocList.length > 0) {
+        const docUnreadDot = !docOpen
+          ? '<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">' + urgentDocList.length + '</span>'
+          : '';
+        const docUnreadPill = !docOpen
+          ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-100 border border-red-200 text-red-700 text-xs font-bold"><span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>' + urgentDocList.length + ' 則待處理公文</span>'
+          : '';
+
+        let docListHtml = '';
+        if (docOpen) {
+          const items = urgentDocList.map(d => {
+            const proj = getProjectById(d.projectId);
+            const projName = proj ? proj.name : '未指定專案';
+            const isOver = d.daysLeft !== null && d.daysLeft < 0;
+            const isSoon = d.daysLeft !== null && d.daysLeft <= 7;
+            const statusText = isOver
+              ? '已逾期 ' + Math.abs(d.daysLeft) + ' 天'
+              : '剩餘 ' + d.daysLeft + ' 工作天';
+            const statusCls = isOver ? 'text-red-700' : (isSoon ? 'text-amber-800' : 'text-indigo-800');
+            const docNumHtml = d.docNumber
+              ? '<span class="text-xs text-gray-500 font-medium">文號：' + escapeHtml(d.docNumber) + '</span>'
+              : '';
+            const subjectHtml = d.subject
+              ? '<div class="text-sm text-gray-700 break-words">主旨：' + escapeHtml(d.subject) + '</div>'
+              : '';
+            return `
+              <li class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm bg-white px-3.5 py-2.5 rounded-lg border ${isOver ? 'border-red-200' : 'border-indigo-200/80'}">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded text-xs font-bold shrink-0 ${d.docType === '發文' ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-[#4F46E5]'}">${escapeHtml(d.docType || '收文')}</span>
+                    <span class="font-bold text-gray-900 break-words">${escapeHtml(projName)}</span>
+                    ${docNumHtml}
+                  </div>
+                  ${subjectHtml}
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0 flex-wrap justify-end">
+                  <span class="text-xs sm:text-sm font-semibold tabular-nums ${statusCls}">
+                    ${statusText}（${escapeHtml(d.deadline)}）
+                  </span>
+                  <button type="button" onclick="window.app.openProjectDocModal('${d.projectId}', { editDocId: '${d.id}' })"
+                    class="px-3 py-1 rounded-md bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition">
+                    填寫／修改
+                  </button>
+                </div>
+              </li>
+            `;
+          }).join('');
+          docListHtml = '<ul class="px-4 pb-3.5 pt-2 border-t border-indigo-200/80 space-y-2">' + items + '</ul>';
+        }
+
+        docBannerHtml = `
+          <div class="rounded-xl border border-indigo-200 bg-indigo-50/80 shadow-xs overflow-hidden">
+            <div class="px-4 py-2.5 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+                <span class="relative inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-200 text-[#4F46E5] font-bold text-xs shrink-0">
+                  文
+                  ${docUnreadDot}
+                </span>
+                <span class="text-sm font-bold text-indigo-950">收/發文期限提醒</span>
+                ${docUnreadPill}
+              </div>
+              <button type="button" onclick="window.app.toggleDailyDocReminder()"
+                class="px-2.5 py-1 rounded-md border border-indigo-300 bg-white hover:bg-indigo-100 text-[#4F46E5] text-xs font-semibold shrink-0 transition">
+                ${docOpen ? '收納隱藏' : '展開檢視'}
+              </button>
+            </div>
+            ${docListHtml}
+          </div>
+        `;
+      }
+
+      return '<div class="space-y-3">' + projBannerHtml + docBannerHtml + '</div>';
+    }
+
+    function getDocsForCurrentProjectModal() {
+      const pid = state.projectDocModalProjectId;
+      if (!pid) return [];
+      const map = new Map();
+      if (state.projectDocShowCompleted && Array.isArray(state.projectDocsCompletedCache[pid])) {
+        state.projectDocsCompletedCache[pid].forEach(d => map.set(d.id, d));
+      }
+      (state.projectDocuments || [])
+        .filter(d => d.projectId === pid)
+        .forEach(d => map.set(d.id, d));
+      return Array.from(map.values()).sort((a, b) => {
+        if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+        const da = a.deadline || '9999-12-31';
+        const db = b.deadline || '9999-12-31';
+        if (da !== db) return da.localeCompare(db);
+        return String(b.createdDate || '').localeCompare(String(a.createdDate || ''));
+      });
+    }
+
+    function renderProjectDocModalList() {
+      const pid = state.projectDocModalProjectId;
+      if (!pid) return;
+      const allDocs = getDocsForCurrentProjectModal();
+      const tab = state.projectDocModalTab === '發文' ? '發文' : '收文';
+      const showCompleted = Boolean(state.projectDocShowCompleted);
+
+      const inActiveCnt = allDocs.filter(d => (d.docType || '收文') === '收文' && !d.completed).length;
+      const outActiveCnt = allDocs.filter(d => d.docType === '發文' && !d.completed).length;
+
+      const inBtn = document.getElementById('projDocTabInBtn');
+      const outBtn = document.getElementById('projDocTabOutBtn');
+      if (inBtn) {
+        inBtn.textContent = '收文（' + inActiveCnt + '）';
+        inBtn.className = tab === '收文'
+          ? 'px-3.5 py-1.5 rounded-md text-xs font-semibold bg-white text-[#4F46E5] shadow-xs transition'
+          : 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-gray-600 hover:text-gray-900 transition';
+      }
+      if (outBtn) {
+        outBtn.textContent = '發文（' + outActiveCnt + '）';
+        outBtn.className = tab === '發文'
+          ? 'px-3.5 py-1.5 rounded-md text-xs font-semibold bg-white text-emerald-700 shadow-xs transition'
+          : 'px-3.5 py-1.5 rounded-md text-xs font-semibold text-gray-600 hover:text-gray-900 transition';
+      }
+
+      const list = allDocs.filter(d => (d.docType || '收文') === tab && (showCompleted ? true : !d.completed));
+      const container = document.getElementById('projectDocListContainer');
+      if (!container) return;
+
+      if (list.length === 0) {
+        container.innerHTML =
+          '<div class="py-10 text-center rounded-lg border border-dashed border-gray-200 bg-gray-50/50">' +
+            '<div class="text-sm font-semibold text-gray-600">目前尚無' + (showCompleted ? '' : '未完成的') + tab + '紀錄</div>' +
+            '<p class="text-xs text-gray-400 mt-1">點選右上方「＋ 新增」即可於右側展開新增分頁。</p>' +
+          '</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(d => {
+        const isDone = Boolean(d.completed);
+        const daysLeft = (!isDone && d.deadline) ? calcBusinessDaysRemaining(d.deadline) : null;
+        let deadlineBadge = '<span class="text-xs text-gray-400">未設期限</span>';
+        if (isDone) {
+          deadlineBadge = d.deadline
+            ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500">已完成（原期限 ' + escapeHtml(d.deadline) + '）</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 text-emerald-700">已完成</span>';
+        } else if (d.deadline) {
+          if (daysLeft < 0) {
+            deadlineBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-700 tabular-nums">期限 ' + escapeHtml(d.deadline) + ' · 已逾期 ' + Math.abs(daysLeft) + ' 工作天</span>';
+          } else if (daysLeft <= 7) {
+            deadlineBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 tabular-nums">期限 ' + escapeHtml(d.deadline) + ' · 剩餘 ' + daysLeft + ' 工作天</span>';
+          } else {
+            deadlineBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 tabular-nums">期限 ' + escapeHtml(d.deadline) + ' · 剩餘 ' + daysLeft + ' 工作天</span>';
+          }
+        }
+        const notifyNames = Array.isArray(d.notifyUserIds)
+          ? d.notifyUserIds.map(id => getUserDisplayName(getUserById(id))).filter(Boolean)
+          : [];
+        const subjectHtml = d.subject
+          ? escapeHtml(d.subject)
+          : '<span class="text-gray-400 font-normal">（未填主旨）</span>';
+        const doneBadgeHtml = isDone
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">已完成</span>'
+          : '';
+        const docNumHtml = d.docNumber
+          ? '<span class="font-medium text-gray-700">文號：' + escapeHtml(d.docNumber) + '</span>'
+          : '<span class="text-gray-400">未填文號</span>';
+        const createdHtml = d.createdDate
+          ? '<span class="text-[11px] text-gray-400 tabular-nums">新增日：' + escapeHtml(d.createdDate) + '</span>'
+          : '';
+        const notifyHtml = (d.deadline && notifyNames.length > 0)
+          ? '<div class="text-[11px] text-amber-800 flex items-center gap-1 flex-wrap pt-0.5"><span class="font-semibold">提醒成員：</span><span>' + escapeHtml(notifyNames.join('、')) + '</span></div>'
+          : '';
+        const cardCls = isDone
+          ? 'border-gray-200 bg-gray-50/70 opacity-75'
+          : 'border-gray-200 bg-white hover:border-indigo-200';
+        const typeCls = d.docType === '發文'
+          ? 'bg-emerald-50 text-emerald-700'
+          : 'bg-indigo-50 text-[#4F46E5]';
+        const doneBtnCls = isDone
+          ? 'border-gray-300 bg-white text-gray-600 hover:bg-gray-100'
+          : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100';
+
+        return `
+          <div class="p-3.5 rounded-lg border ${cardCls} flex items-start justify-between gap-3 transition">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-1.5 py-0.5 rounded text-[11px] font-bold ${typeCls}">${escapeHtml(d.docType || '收文')}</span>
+                <span class="text-sm font-bold text-gray-900 break-words">${subjectHtml}</span>
+                ${doneBadgeHtml}
+              </div>
+              <div class="flex items-center gap-2.5 flex-wrap text-xs text-gray-600">
+                ${docNumHtml}
+                ${deadlineBadge}
+                ${createdHtml}
+              </div>
+              ${notifyHtml}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="window.app.openProjectDocForm('${d.id}')"
+                class="px-2.5 py-1.5 rounded-md border border-gray-300 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700 transition">
+                編輯
+              </button>
+              <button type="button" onclick="window.app.toggleCompleteProjectDoc('${d.id}', ${!isDone})"
+                class="px-2.5 py-1.5 rounded-md border text-xs font-semibold transition ${doneBtnCls}">
+                ${isDone ? '還原' : '完成'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function syncProjectDocModalLayout() {
+      const open = Boolean(state.projectDocFormOpen);
+      const card = document.getElementById('projectDocModalCard');
+      const grid = document.getElementById('projectDocBodyGrid');
+      const listPane = document.getElementById('projectDocListPane');
+      const formPane = document.getElementById('projectDocFormPane');
+      if (!card || !grid || !listPane || !formPane) return;
+
+      card.classList.toggle('max-w-2xl', !open);
+      card.classList.toggle('max-w-5xl', open);
+      grid.classList.toggle('lg:grid-cols-12', open);
+      listPane.classList.toggle('lg:col-span-6', open);
+      formPane.classList.toggle('lg:col-span-6', open);
+      formPane.classList.toggle('hidden', !open);
+    }
+
+    const projectDocFormEl = document.getElementById('projectDocForm');
+    if (projectDocFormEl) {
+      projectDocFormEl.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errBox = document.getElementById('projectDocFormError');
+        errBox.classList.add('hidden');
+
+        const projectId = state.projectDocModalProjectId;
+        if (!projectId) return;
+        const editId = document.getElementById('projDocEditId').value;
+        const docType = state.projectDocFormType === '發文' ? '發文' : '收文';
+        const subject = document.getElementById('projDocSubjectInput').value.trim();
+        const docNumber = document.getElementById('projDocNumberInput').value.trim();
+        const deadline = document.getElementById('projDocDeadlineInput').value || '';
+        const createdDate = document.getElementById('projDocCreatedDate').value || getTodayStr();
+        const notifyUserIds = deadline
+          ? Array.from(document.querySelectorAll('#projDocNotifyMembersList input[data-projdoc-notify-cb="1"]:checked')).map(cb => cb.value)
+          : [];
+
+        if (!subject && !docNumber && !deadline) {
+          errBox.textContent = '請至少填寫主旨、文號或期限其中一項。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        const saveBtn = document.getElementById('projDocSaveBtn');
+        saveBtn.disabled = true;
+        try {
+          if (editId) {
+            const payload = {
+              docType,
+              subject,
+              docNumber,
+              deadline,
+              notifyUserIds,
+              updatedBy: state.authUser.uid,
+              updatedAt: serverTimestamp(),
+            };
+            await updateDoc(docRef('projectDocuments', editId), payload);
+            if (Array.isArray(state.projectDocsCompletedCache[projectId])) {
+              state.projectDocsCompletedCache[projectId] = state.projectDocsCompletedCache[projectId].map(d =>
+                d.id === editId ? { ...d, ...payload } : d
+              );
+            }
+            showToast('已更新公文紀錄', 'success');
+          } else {
+            const payload = {
+              projectId,
+              docType,
+              subject,
+              docNumber,
+              deadline,
+              notifyUserIds,
+              completed: false,
+              createdDate,
+              createdBy: state.authUser.uid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            };
+            await addDoc(colRef('projectDocuments'), payload);
+            showToast('已新增' + docType + '紀錄', 'success');
+          }
+          state.projectDocModalTab = docType;
+          window.app.closeProjectDocForm();
+          renderProjectDocModalList();
+        } catch (err) {
+          errBox.textContent = '儲存失敗：' + err.message;
+          errBox.classList.remove('hidden');
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+    }
     // ==================== 對外操作介面 window.app ====================
     window.app = {
+      toggleDailyProjectReminder() {
+        state.dailyProjectReminderExpanded = !state.dailyProjectReminderExpanded;
+        renderApp();
+      },
+      toggleDailyDocReminder() {
+        state.dailyDocReminderExpanded = !state.dailyDocReminderExpanded;
+        renderApp();
+      },
+      async openProjectDocModal(projectId, { editDocId = '', tab = '' } = {}) {
+        const proj = getProjectById(projectId);
+        state.projectDocModalProjectId = projectId;
+        state.projectDocShowCompleted = false;
+        const cb = document.getElementById('projDocShowCompletedCb');
+        if (cb) cb.checked = false;
+
+        document.getElementById('projectDocModalTitle').textContent = proj ? proj.name : '專案收/發文管理';
+
+        if (editDocId) {
+          const target = (state.projectDocuments || []).find(d => d.id === editDocId);
+          state.projectDocModalTab = (target && target.docType === '發文') ? '發文' : (tab || '收文');
+        } else {
+          state.projectDocModalTab = tab === '發文' ? '發文' : '收文';
+        }
+
+        state.projectDocFormOpen = false;
+        syncProjectDocModalLayout();
+        renderProjectDocModalList();
+        document.getElementById('projectDocModal').classList.remove('hidden');
+
+        if (editDocId) {
+          this.openProjectDocForm(editDocId);
+        }
+      },
+      closeProjectDocModal() {
+        state.projectDocFormOpen = false;
+        syncProjectDocModalLayout();
+        document.getElementById('projectDocModal').classList.add('hidden');
+      },
+      setProjectDocTab(tab) {
+        state.projectDocModalTab = tab === '發文' ? '發文' : '收文';
+        renderProjectDocModalList();
+      },
+      async toggleProjectDocShowCompleted(checked) {
+        state.projectDocShowCompleted = Boolean(checked);
+        const pid = state.projectDocModalProjectId;
+        if (state.projectDocShowCompleted && pid && !state.projectDocsCompletedCache[pid]) {
+          try {
+            const snap = await getDocs(query(colRef('projectDocuments'), where('projectId', '==', pid)));
+            state.projectDocsCompletedCache[pid] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          } catch (err) {
+            console.error('load completed projectDocuments error:', err);
+            showToast('讀取已完成公文失敗：' + err.message, 'error');
+          }
+        }
+        renderProjectDocModalList();
+      },
+      pickProjectDocFormType(type) {
+        state.projectDocFormType = type === '發文' ? '發文' : '收文';
+        const inCb = document.getElementById('projDocTypeInCb');
+        const outCb = document.getElementById('projDocTypeOutCb');
+        if (inCb) inCb.checked = state.projectDocFormType === '收文';
+        if (outCb) outCb.checked = state.projectDocFormType === '發文';
+      },
+      openProjectDocForm(editDocId = '') {
+        const pid = state.projectDocModalProjectId;
+        const proj = getProjectById(pid);
+        const rec = editDocId ? getDocsForCurrentProjectModal().find(d => d.id === editDocId) : null;
+
+        document.getElementById('projectDocFormError').classList.add('hidden');
+        document.getElementById('projDocEditId').value = rec ? rec.id : '';
+        const baseDate = (rec && rec.createdDate) ? rec.createdDate : getTodayStr();
+        document.getElementById('projDocCreatedDate').value = baseDate;
+        document.getElementById('projDocBaseDateHint').textContent = '新增日期基準：' + baseDate;
+        document.getElementById('projDocFormHeading').textContent = rec ? '修改收/發文紀錄' : '新增收/發文紀錄';
+
+        const initType = rec ? (rec.docType || '收文') : (state.projectDocModalTab || '收文');
+        this.pickProjectDocFormType(initType);
+
+        document.getElementById('projDocSubjectInput').value = rec ? (rec.subject || '') : '';
+        document.getElementById('projDocNumberInput').value = rec ? (rec.docNumber || '') : '';
+        document.getElementById('projDocDeadlineInput').value = rec ? (rec.deadline || '') : '';
+        document.getElementById('projDocDeadlineDaysInput').value = '';
+
+        const initNotifySet = new Set(
+          rec
+            ? (Array.isArray(rec.notifyUserIds) ? rec.notifyUserIds : [])
+            : (Array.isArray(proj?.assignedUserIds) ? proj.assignedUserIds : [])
+        );
+        document.getElementById('projDocNotifyMembersList').innerHTML = state.users.map(u => `
+          <label class="flex items-center gap-1.5 text-xs text-gray-800 cursor-pointer py-0.5 min-w-0">
+            <input type="checkbox" data-projdoc-notify-cb="1" value="${u.id}" ${initNotifySet.has(u.id) ? 'checked' : ''}
+              class="w-3.5 h-3.5 rounded border-gray-300 text-[#4F46E5] focus:ring-[#4F46E5] shrink-0" />
+            <span class="font-medium truncate">${escapeHtml(getUserDisplayName(u))}</span>
+          </label>
+        `).join('');
+
+        document.getElementById('projDocDeleteBtn').classList.toggle('hidden', !rec);
+        const compBtn = document.getElementById('projDocToggleCompleteBtn');
+        if (compBtn) {
+          compBtn.classList.toggle('hidden', !rec);
+          if (rec) compBtn.textContent = rec.completed ? '還原未完成' : '標記完成';
+        }
+
+        this.onProjectDocDeadlineDateChange();
+        state.projectDocFormOpen = true;
+        syncProjectDocModalLayout();
+      },
+      closeProjectDocForm() {
+        state.projectDocFormOpen = false;
+        syncProjectDocModalLayout();
+      },
+      onProjectDocDeadlineDateChange() {
+        const deadline = document.getElementById('projDocDeadlineInput')?.value || '';
+        const wrap = document.getElementById('projDocNotifyWrap');
+        if (wrap) wrap.classList.toggle('hidden', !deadline);
+      },
+      onProjectDocDeadlineDaysInput(val) {
+        const raw = String(val || '').trim();
+        const deadlineEl = document.getElementById('projDocDeadlineInput');
+        if (!deadlineEl) return;
+        if (raw === '') {
+          deadlineEl.value = '';
+          this.onProjectDocDeadlineDateChange();
+          return;
+        }
+        const days = parseInt(raw, 10);
+        if (isNaN(days) || days < 0) return;
+        const baseDate = document.getElementById('projDocCreatedDate')?.value || getTodayStr();
+        deadlineEl.value = addDays(baseDate, days);
+        this.onProjectDocDeadlineDateChange();
+      },
+      checkProjectDocAssignees() {
+        const proj = getProjectById(state.projectDocModalProjectId);
+        const set = new Set(Array.isArray(proj?.assignedUserIds) ? proj.assignedUserIds : []);
+        document.querySelectorAll('#projDocNotifyMembersList input[data-projdoc-notify-cb="1"]').forEach(cb => {
+          cb.checked = set.has(cb.value);
+        });
+      },
+      toggleAllProjectDocNotify(checked) {
+        document.querySelectorAll('#projDocNotifyMembersList input[data-projdoc-notify-cb="1"]').forEach(cb => {
+          cb.checked = Boolean(checked);
+        });
+      },
+      async toggleCompleteProjectDoc(docId, completed) {
+        const pid = state.projectDocModalProjectId;
+        try {
+          await updateDoc(docRef('projectDocuments', docId), {
+            completed: Boolean(completed),
+            completedAt: completed ? serverTimestamp() : null,
+            updatedBy: state.authUser.uid,
+            updatedAt: serverTimestamp(),
+          });
+          if (pid && Array.isArray(state.projectDocsCompletedCache[pid])) {
+            state.projectDocsCompletedCache[pid] = state.projectDocsCompletedCache[pid].map(d =>
+              d.id === docId ? { ...d, completed: Boolean(completed) } : d
+            );
+          }
+          if (document.getElementById('projDocEditId')?.value === docId) {
+            this.closeProjectDocForm();
+          }
+          showToast(completed ? '公文已標記為完成並隱藏' : '已還原為未完成公文', 'success');
+          renderProjectDocModalList();
+          if (state.activePage === 'daily' || state.activePage === 'projects') renderApp();
+        } catch (err) {
+          showToast('更新狀態失敗：' + err.message, 'error');
+        }
+      },
+      async toggleCompleteCurrentEditingDoc() {
+        const editId = document.getElementById('projDocEditId')?.value;
+        if (!editId) return;
+        const rec = getDocsForCurrentProjectModal().find(d => d.id === editId);
+        if (!rec) return;
+        await this.toggleCompleteProjectDoc(editId, !rec.completed);
+      },
+      async deleteProjectDoc() {
+        const editId = document.getElementById('projDocEditId')?.value;
+        const pid = state.projectDocModalProjectId;
+        if (!editId) return;
+        const { confirmed } = await showConfirmDialog({
+          title: '刪除公文紀錄確認',
+          message: '確定要永久刪除此筆收/發文紀錄嗎？刪除後無法復原。',
+          confirmText: '確定刪除',
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await deleteDoc(docRef('projectDocuments', editId));
+          if (pid && Array.isArray(state.projectDocsCompletedCache[pid])) {
+            state.projectDocsCompletedCache[pid] = state.projectDocsCompletedCache[pid].filter(d => d.id !== editId);
+          }
+          this.closeProjectDocForm();
+          renderProjectDocModalList();
+          showToast('已刪除公文紀錄', 'info');
+        } catch (err) {
+          showToast('刪除失敗：' + err.message, 'error');
+        }
+      },
       updateWorkEndTimePreview() {
         updateWorkEndTimePreview();
       }, 
       addOnsiteProjectRow() {
         addOnsiteProjectRow();
-      },     
+      },
+      applyQuickFillSchedule(idx) {
+   applyQuickFillSchedule(idx);
+ },     
       switchAuthTab(tab) {
         showAuthMessage(null, '');
         const isLogin = tab === 'login';
@@ -8982,6 +10167,19 @@
         state.approvalFilterMonth = '';
         state.approvalFilterDate = '';
         state.selectedApprovalDeleteIds.clear();
+        renderApp();
+      },
+      setMissingFilterUser(uid) {
+        state.missingFilterUserId = uid || 'all';
+        renderApp();
+      },
+      setMissingFilterStatus(st) {
+        state.missingFilterStatus = st || 'all';
+        renderApp();
+      },
+      clearMissingFilters() {
+        state.missingFilterUserId = 'all';
+        state.missingFilterStatus = 'all';
         renderApp();
       },
       toggleApprovalDeleteMode(on) {

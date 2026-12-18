@@ -1277,6 +1277,35 @@
       </div>
     </div>
   </div>
+  <!-- ========== 彈窗 12：單筆／整日工時或休假退回確認（不影響原彈窗 ID） ========== -->
+  <div id="singleRejectModal" class="hidden fixed inset-0 z-[55] bg-gray-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-[12px] shadow-2xl border border-red-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-red-100 bg-red-50/80">
+        <h3 id="singleRejectTitle" class="text-base font-bold text-red-900">退回工時／休假確認</h3>
+        <p id="singleRejectDesc" class="text-xs text-red-700 mt-0.5 break-words"></p>
+      </div>
+      <form id="singleRejectForm" class="p-5 space-y-3.5">
+        <input type="hidden" id="singleRejectEntryId" value="" />
+        <input type="hidden" id="singleRejectSubId" value="" />
+        <div>
+          <label class="block text-xs font-semibold text-gray-700 mb-1.5">退回原因（選填）</label>
+          <textarea id="singleRejectReasonInput" rows="3" maxlength="200" lang="zh-TW" inputmode="text"
+            placeholder="例如：此筆專案名稱誤選、時數需修正、請補充備註說明..."
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-400/40 focus:border-red-500"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2.5 pt-1">
+          <button type="button" onclick="window.app.closeSingleRejectModal()"
+            class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition">
+            取消
+          </button>
+          <button type="submit" id="singleRejectSaveBtn"
+            class="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold shadow-sm transition">
+            確認退回
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
   <!-- 早期防卡死錯誤監聽 -->
   <script>
     window.__initDone = false;
@@ -2193,8 +2222,27 @@
         }
       } catch (_) {}
 
-      const myRejected = state.dailySubmissions
+      const rejectedByDate = new Map();
+      state.dailySubmissions
         .filter(s => s.userId === uid && s.status === 'rejected')
+        .forEach(s => {
+          rejectedByDate.set(s.workDate, {
+            workDate: s.workDate,
+            rejectReason: s.rejectReason || '',
+          });
+        });
+      (state.timeEntries || [])
+        .filter(e => e.userId === uid && e.itemStatus === 'rejected')
+        .forEach(e => {
+          const prev = rejectedByDate.get(e.workDate);
+          const rText = e.itemRejectReason || '';
+          if (!prev) {
+            rejectedByDate.set(e.workDate, { workDate: e.workDate, rejectReason: rText });
+          } else if (rText && !prev.rejectReason.includes(rText)) {
+            prev.rejectReason = prev.rejectReason ? `${prev.rejectReason}；${rText}` : rText;
+          }
+        });
+      const myRejected = Array.from(rejectedByDate.values())
         .sort((a, b) => String(b.workDate || '').localeCompare(String(a.workDate || '')));
       if (myRejected.length === 0) return;
 
@@ -2263,9 +2311,8 @@
     function isDayApproved(uid, dateStr) {
       return getDayStatus(uid, dateStr) === 'approved';
     }
-    function isDateLocked(userId, workDate) {
-      const st = getDayStatus(userId, workDate);
-      return st === 'submitted' || st === 'approved';
+    function isDateLocked(uid, dateStr) {
+      return !canAddEntryOnDate(uid, dateStr);
     }
     function hasFullDayLeaveOnDate(userId, workDate, excludeEntryId = null) {
       return state.timeEntries.some(e =>
@@ -3395,69 +3442,76 @@
       `;
     }
 
-    // 共用明細列（已修正休假時間重複顯示）
+    // 共用明細列（支援單筆核准／待審／退回狀態顯示與單筆獨立鎖定）
     function renderEntryRowHtml(e, locked, showDate = true) {
       const leave = isLeaveEntry(e);
       const fullLeave = isFullDayLeave(e);
       const leaveInfo = leave ? getLeaveInfo(e) : null;
       const proj = leave ? null : getProjectById(e.projectId);
       const dotColor = leave ? '#64748B' : (proj ? proj.color : '#9CA3AF');
-      const labelName = leave ? '休假' : (proj ? proj.name : '（已刪除專案）');
+      const labelName = leave ? (leaveInfo?.leaveType || '休假') : (proj ? proj.name : '（已刪除專案）');
       const note = getEntryNote(e);
       const hours = getEntryHours(e);
-      const mins = getEntryMinutes(e);
+
+      const itemStatus = getEntryStatus(e);
+      const effectiveLocked = Boolean(locked) || isEntryLocked(e);
+
+      const statusBadge = itemStatus === 'approved'
+        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">已核准</span>'
+        : itemStatus === 'submitted'
+          ? '<span class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">待審核</span>'
+          : itemStatus === 'rejected'
+            ? '<span class="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold">已退回</span>'
+            : '';
+
+      const rejectNoteHtml = (itemStatus === 'rejected' && e.itemRejectReason)
+        ? '<div class="text-xs text-red-600 font-medium mt-1 break-words">退回原因：' + escapeHtml(e.itemRejectReason) + '</div>'
+        : '';
 
       const leaveTimeBadge = leave
         ? (fullLeave
             ? '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[11px] font-semibold">整天</span>'
             : (leaveInfo && leaveInfo.timeRange
-                ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold tabular-nums">${escapeHtml(leaveInfo.timeRange)}</span>`
+                ? '<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold tabular-nums">' + escapeHtml(leaveInfo.timeRange) + '</span>'
                 : ''))
         : '';
       const leaveProxyName = leave ? getLeaveProxyDisplayName(e) : '';
       const leaveProxyBadge = leaveProxyName
-        ? `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium">代理人：${escapeHtml(leaveProxyName)}</span>`
+        ? '<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-medium">代理人：' + escapeHtml(leaveProxyName) + '</span>'
         : '';
 
+      const dateSpanHtml = showDate
+        ? '<span class="text-sm font-medium text-gray-600 tabular-nums whitespace-nowrap shrink-0 w-[108px]">' + escapeHtml(e.workDate) + '</span>'
+        : '';
+
+      const hrsBoxHtml = fullLeave
+        ? '<div class="text-sm font-bold text-slate-700">整天休假</div><div class="text-xs text-gray-400">不可添時數</div>'
+        : '<div class="text-sm font-bold text-gray-900">' + formatHoursShort(hours) + '</div>';
+
+      const actionIconsHtml = effectiveLocked
+        ? '<span title="此筆明細已鎖定（待審核或已核准）" class="p-1.5 text-gray-300"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg></span>'
+        : '<button type="button" onclick="window.app.openEditEntry(\'' + e.id + '\')" title="編輯" class="p-1.5 rounded-md text-gray-400 hover:text-[#4F46E5] hover:bg-[#EEF2FF] transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg></button>' +
+          '<button type="button" onclick="window.app.deleteEntry(\'' + e.id + '\')" title="刪除" class="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>';
+
       return `
-        <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70 transition">
-          <div class="flex items-center gap-3 min-w-0 flex-wrap">
-            ${showDate ? `<span class="text-sm font-medium text-gray-600 tabular-nums whitespace-nowrap shrink-0 w-[108px]">${escapeHtml(e.workDate)}</span>` : ''}
-            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-sm font-medium max-w-full">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(dotColor)}"></span>
-              <span class="break-words">${escapeHtml(labelName)}</span>
-            </span>
-            ${leaveTimeBadge}
-            ${leaveProxyBadge}
-            <span class="text-sm ${note ? 'text-gray-600' : 'text-gray-400'} break-words">${note ? escapeHtml(note) : '無備註'}</span>
+        <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70 transition ${itemStatus === 'rejected' ? 'bg-red-50/35' : ''}">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+              ${dateSpanHtml}
+              <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-800 text-sm font-medium max-w-full">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(dotColor)}"></span>
+                <span class="break-words">${escapeHtml(labelName)}</span>
+              </span>
+              ${statusBadge}
+              ${leaveTimeBadge}
+              ${leaveProxyBadge}
+              <span class="text-sm ${note ? 'text-gray-600' : 'text-gray-400'} break-words">${note ? escapeHtml(note) : '無備註'}</span>
+            </div>
+            ${rejectNoteHtml}
           </div>
           <div class="flex items-center justify-end gap-4 shrink-0">
-            <div class="text-right tabular-nums">
-              ${fullLeave ? `
-                <div class="text-sm font-bold text-slate-700">整天休假</div>
-                <div class="text-xs text-gray-400">不可添時數</div>
-              ` : `
-                <div class="text-sm font-bold text-gray-900">${formatHoursShort(hours)}</div>
-              `}
-            </div>
-            <div class="flex items-center gap-1.5">
-              ${locked ? `
-                <span title="該日日報已鎖定" class="p-1.5 text-gray-300">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-                </span>
-              ` : `
-                <button type="button" onclick="window.app.openEditEntry('${e.id}')" title="編輯" class="p-1.5 rounded-md text-gray-400 hover:text-[#4F46E5] hover:bg-[#EEF2FF] transition">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                  </svg>
-                </button>
-                <button type="button" onclick="window.app.deleteEntry('${e.id}')" title="刪除" class="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
-              `}
-            </div>
+            <div class="text-right tabular-nums">${hrsBoxHtml}</div>
+            <div class="flex items-center gap-1.5">${actionIconsHtml}</div>
           </div>
         </div>
       `;
@@ -3878,7 +3932,7 @@
                 const uName = getUserDisplayName(getUserById(e.userId));
                 const info = getLeaveInfo(e);
                 if (!info) return;
-                const st = getDayStatus(e.userId, dateStr);
+                const st = getEntryStatus(e);
                 const unapproved = st !== 'approved';
                 const isOwn = e.userId === state.authUser.uid;
                 const canClickEdit = isOwn && (st === 'draft' || st === 'rejected');
@@ -3914,7 +3968,7 @@
               isOwnEditableDay = isViewingSelf && (dayStatus === 'draft' || dayStatus === 'rejected');
               isOwnPendingDay = isViewingSelf && dayStatus === 'submitted';
 
-              if (dayEnts.length > 0 && dayStatus !== 'approved') {
+              if (dayEnts.length > 0 && dayEnts.some(e => !isEntryApproved(e))) {
                 cellUnapproved = true;
                 const stText = dayStatus === 'submitted'
                   ? '待審核（鎖定中）'
@@ -5135,13 +5189,13 @@
                             ${expanded ? '收合明細' : '查看明細'}
                           </button>
                           ${s.status === 'submitted' ? `
-                            <button type="button" onclick="window.app.approveSubmission('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-                              核准
-                            </button>
-                            <button type="button" onclick="window.app.openRejectModal('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
-                              退回
-                            </button>
-                          ` : ''}
+                          <button type="button" onclick="window.app.approveDayPendingEntries('${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+                            整日核准
+                          </button>
+                          <button type="button" onclick="window.app.openSingleRejectModal('', '${s.id}')" class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
+                            整日退回
+                          </button>
+                        ` : ''}
                           ${superMgr && isLockedSub ? `
                             <button type="button" onclick="window.app.unlockDailySubmission('${s.userId}', '${s.workDate}')"
                               class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition">
@@ -5157,30 +5211,10 @@
                         </div>
                       </div>
                       ${expanded ? `
-                        <div class="border-t border-gray-100 bg-gray-50/50 divide-y divide-gray-100">
-                          ${dayEntries.length === 0 ? '<div class="px-5 py-4 text-xs text-gray-400">無明細紀錄</div>' : dayEntries.map(e => {
-                            const leave = isLeaveEntry(e);
-                            const full = isFullDayLeave(e);
-                            const leaveInfo = leave ? getLeaveInfo(e) : null;
-                            const p = leave ? null : getProjectById(e.projectId);
-                            const note = getEntryNote(e);
-                            const proxyName = leave ? getLeaveProxyDisplayName(e) : '';
-                            return `
-                              <div class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
-                                <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-                                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${leave ? '#64748B' : escapeHtml(p?.color || '#9CA3AF')}"></span>
-                                  <span class="font-medium text-gray-900 break-words">${leave ? escapeHtml(leaveInfo?.leaveType || '休假') : escapeHtml(p?.name || '已刪除專案')}</span>
-                                  ${leave && full ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">整天</span>' : ''}
-                                  ${leave && !full && leaveInfo && leaveInfo.timeRange ? `<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">${escapeHtml(leaveInfo.timeRange)}</span>` : ''}
-                                  ${proxyName ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">代理人：${escapeHtml(proxyName)}</span>` : ''}
-                                  <span class="text-xs text-gray-500">${note ? escapeHtml(note) : '無備註'}</span>
-                                </div>
-                                <span class="font-bold text-gray-800 tabular-nums shrink-0">${full ? '整天休假' : formatHoursShort(getEntryHours(e))}</span>
-                              </div>
-                            `;
-                          }).join('')}
-                        </div>
-                      ` : ''}
+                      <div class="border-t border-gray-100 bg-gray-50/50 divide-y divide-gray-100">
+                        ${dayEntries.length === 0 ? '<div class="px-5 py-4 text-xs text-gray-400">無明細紀錄</div>' : dayEntries.map(e => renderApprovalEntryRowHtml(e, superMgr)).join('')}
+                      </div>
+                    ` : ''}
                     </div>
                   `;
                 }).join('')}
@@ -5679,7 +5713,7 @@
       const { start, end } = getMonthRange(ymStr);
       const userIdSet = new Set(targetUsers.map(u => u.id));
       const monthEntries = state.timeEntries.filter(
-        e => e.workDate >= start && e.workDate <= end && userIdSet.has(e.userId) && isDayApproved(e.userId, e.workDate)
+        e => e.workDate >= start && e.workDate <= end && userIdSet.has(e.userId) && isEntryApproved(e)
       );
 
       const userDailyWorkMap = new Map();
@@ -5733,7 +5767,7 @@
           : getPunchMapForUserMonth(u, ymStr);
         const pMap = new Map();
         rawPMap.forEach((rec, dStr) => {
-          if (isDayApproved(u.id, dStr)) pMap.set(dStr, rec);
+          if (hasAnyApprovedEntryOnDate(u.id, dStr)) pMap.set(dStr, rec);
         });
         const makeupMap = isOnsite ? new Map() : buildMakeupPunchMapFromEntries(u.id, monthEntries);
         const hasMonthPunch = isOnsite ? pMap.size > 0 : (rawPMap.size > 0 || makeupMap.size > 0);
@@ -5751,7 +5785,7 @@
         Array.from(allDates)
           .sort((a, b) => a.localeCompare(b))
           .forEach(workDate => {
-            if (!isDayApproved(u.id, workDate)) return;
+            if (!hasAnyApprovedEntryOnDate(u.id, workDate)) return;
 
             const totalH = Math.round((dMap.get(workDate) || 0) * 100) / 100;
             const ot = calcDailyOvertime(workDate, totalH);
@@ -6865,7 +6899,10 @@
       }
 
       // 3. 依身份分別處理「台南駐點起迄時間」或「其餘成員補打卡時間」
-      const totalHours = Math.round(rowsToSave.reduce((s, r) => s + r.hours, 0) * 100) / 100;
+      const lockedWorkHours = getMyEntries()
+      .filter(e => e.workDate === workDate && !isLeaveEntry(e) && isEntryLocked(e))
+      .reduce((s, e) => s + getEntryHours(e), 0);
+      const totalHours = Math.round((lockedWorkHours + rowsToSave.reduce((s, r) => s + r.hours, 0)) * 100) / 100;
       const isOnsite = isCurrentUserTainanOnsite();
 
       let workStartTime = '';
@@ -6915,6 +6952,8 @@
             makeupPunchIn,
             makeupPunchOut,
             note: r.note,
+            itemStatus: 'draft',
+          itemRejectReason: '',
             updatedAt: serverTimestamp(),
           };
           if (r.entryId) {
@@ -7209,7 +7248,7 @@
         const isOnsite = isCurrentUserTainanOnsite();
         const dateEl = document.getElementById('entryDateInput') || document.querySelector('#entryForm input[type="date"]');
         const modalWorkDate = (editEntry && editEntry.workDate) || (dateEl ? dateEl.value : '') || state.selectedDate || getTodayStr();
-        const dayWorkEntries = getMyEntries().filter(e => e.workDate === modalWorkDate && !isLeaveEntry(e));
+        const dayWorkEntries = getMyEntries().filter(e => e.workDate === modalWorkDate && !isLeaveEntry(e) && !isEntryLocked(e));
 
         if (!editEntry && dayWorkEntries.length > 0) {
           // 全體成員適用：當日已有工時時點選「新增工時」→ 進入編輯並視為點選一次「添加專案」
@@ -7484,6 +7523,8 @@
             leaveProxyId,
             leaveProxyName,
             note: leaveNoteText,
+            itemStatus: 'draft',
+            itemRejectReason: '',
             updatedAt: serverTimestamp(),
           };
         } else {
@@ -7521,6 +7562,8 @@
             leaveProxyId,
             leaveProxyName,
             note: leaveNoteText,
+            itemStatus: 'draft',
+            itemRejectReason: '',
             updatedAt: serverTimestamp(),
           };
         }
@@ -7833,7 +7876,7 @@
         headerRow.height = 20;
 
         const myMonthEntries = state.timeEntries.filter(
-          e => e.userId === u.id && e.workDate >= start && e.workDate <= end && isDayApproved(e.userId, e.workDate)
+          e => e.userId === u.id && e.workDate >= start && e.workDate <= end && isEntryApproved(e)
         );
         const pMap = getPunchMapForUserMonth(u, ym);
         const hasMonthPunch = pMap.size > 0;
@@ -7885,7 +7928,7 @@
           const wd = getWeekdayIdx(dateStr);
           const isWeekday = wd >= 1 && wd <= 5;
           const holidayName = getHolidayName(dateStr);
-          const approved = isDayApproved(u.id, dateStr);
+          const approved = hasAnyApprovedEntryOnDate(u.id, dateStr);
           const workH = approved ? (workMap.get(dateStr) || 0) : 0;
           const ot = approved ? calcDailyOvertime(dateStr, workH) : { within2: 0, over2: 0, totalOT: 0 };
           const hasLeave = approved && leaveMap.has(dateStr);
@@ -8979,8 +9022,354 @@
         }
       });
     }
+    // ==================== 單筆工時／休假審核核心函式（完全相容既有資料） ====================
+    function getEntryStatus(e) {
+      if (!e) return 'draft';
+      if (e.itemStatus === 'approved' || e.itemStatus === 'submitted' || e.itemStatus === 'rejected' || e.itemStatus === 'draft') {
+        return e.itemStatus;
+      }
+      // 舊資料（無 itemStatus 欄位）自動繼承所屬日期的 dailySubmissions 狀態
+      return getDayStatus(e.userId, e.workDate);
+    }
+
+    function isEntryApproved(e) {
+      return getEntryStatus(e) === 'approved';
+    }
+
+    function isEntryLocked(e) {
+      const st = getEntryStatus(e);
+      return st === 'submitted' || st === 'approved';
+    }
+
+    function hasAnyApprovedEntryOnDate(uid, dateStr) {
+      const dayEntries = (state.timeEntries || []).filter(e => e.userId === uid && e.workDate === dateStr);
+      if (dayEntries.length > 0) return dayEntries.some(isEntryApproved);
+      return isDayApproved(uid, dateStr);
+    }
+
+    function canAddEntryOnDate(uid, dateStr) {
+      const dayEntries = (state.timeEntries || []).filter(e => e.userId === uid && e.workDate === dateStr);
+      if (dayEntries.length === 0) {
+        const st = getDayStatus(uid, dateStr);
+        return st !== 'submitted' && st !== 'approved';
+      }
+      // 若當日已有鎖定中之「整天休假」，禁止再新增其他工時或休假
+      if (dayEntries.some(e => isFullDayLeave(e) && isEntryLocked(e))) return false;
+      // 只要當日尚有未鎖定（草稿或已退回）的明細，即開放編輯／新增／重新送出
+      if (dayEntries.some(e => !isEntryLocked(e))) return true;
+      // 若既有明細皆已鎖定，但全部為「部分休假」（例如已先送出半天假），仍允許補填工作工時
+      const onlyPartialLeave = dayEntries.every(e => isLeaveEntry(e) && !isFullDayLeave(e));
+      if (onlyPartialLeave) return true;
+      return false;
+    }
+
+    // 依當日所有明細之最新單筆狀態，自動同步 dailySubmissions 的彙總狀態
+    async function syncDailySubmissionFromEntries(uid, workDate, { overrideMap = {}, fallbackReason = '' } = {}) {
+      const subId = `${uid}_${workDate}`;
+      const dayEntries = (state.timeEntries || [])
+        .filter(e => e.userId === uid && e.workDate === workDate)
+        .map(e => (overrideMap[e.id] ? { ...e, ...overrideMap[e.id] } : e));
+
+      if (dayEntries.length === 0) return;
+
+      const statuses = dayEntries.map(getEntryStatus);
+      const hasSubmitted = statuses.includes('submitted');
+      const hasRejected = statuses.includes('rejected');
+      const hasApproved = statuses.includes('approved');
+      const allApproved = statuses.every(st => st === 'approved');
+
+      let nextStatus = 'draft';
+      if (hasSubmitted) {
+        nextStatus = 'submitted';
+      } else if (hasRejected) {
+        nextStatus = 'rejected';
+      } else if (allApproved) {
+        nextStatus = 'approved';
+      } else if (hasApproved) {
+        // 部分已核准、其餘為草稿未送出（如已核准休假、工時尚在填寫）
+        nextStatus = 'draft';
+      }
+
+      const payload = {
+        userId: uid,
+        workDate,
+        status: nextStatus,
+        hiddenFromHistory: false,
+        reviewedBy: state.authUser.uid,
+        reviewedAt: serverTimestamp(),
+      };
+
+      if (nextStatus === 'rejected') {
+        const reasons = dayEntries
+          .filter(e => getEntryStatus(e) === 'rejected' && e.itemRejectReason)
+          .map(e => e.itemRejectReason);
+        payload.rejectReason = reasons.length > 0
+          ? reasons.join('；')
+          : (fallbackReason || '部分明細已退回，請修正後重新送出。');
+      } else if (nextStatus === 'approved') {
+        payload.rejectReason = '';
+      }
+
+      await setDoc(docRef('dailySubmissions', subId), payload, { merge: true });
+    }
+
+    // 審核管理頁：展開之單筆明細列 HTML（支援單筆核准、單筆退回與單筆解鎖）
+    function renderApprovalEntryRowHtml(e, superMgr) {
+      const leave = isLeaveEntry(e);
+      const full = isFullDayLeave(e);
+      const leaveInfo = leave ? getLeaveInfo(e) : null;
+      const p = leave ? null : getProjectById(e.projectId);
+      const note = getEntryNote(e);
+      const proxyName = leave ? getLeaveProxyDisplayName(e) : '';
+      const st = getEntryStatus(e);
+
+      const dotColor = leave ? '#64748B' : escapeHtml(p?.color || '#9CA3AF');
+      const titleText = leave ? escapeHtml(leaveInfo?.leaveType || '休假') : escapeHtml(p?.name || '已刪除專案');
+
+      const stBadge = st === 'approved'
+        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">已核准</span>'
+        : st === 'submitted'
+          ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">待審核</span>'
+          : st === 'rejected'
+            ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">已退回</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 text-[11px] font-medium">草稿未送</span>';
+
+      const fullBadge = (leave && full)
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">整天</span>'
+        : '';
+      const timeBadge = (leave && !full && leaveInfo && leaveInfo.timeRange)
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">' + escapeHtml(leaveInfo.timeRange) + '</span>'
+        : '';
+      const proxyBadge = proxyName
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">代理人：' + escapeHtml(proxyName) + '</span>'
+        : '';
+      const rejectReasonHtml = (st === 'rejected' && e.itemRejectReason)
+        ? '<div class="text-xs text-red-600 mt-1 break-words">退回原因：' + escapeHtml(e.itemRejectReason) + '</div>'
+        : '';
+
+      let actionsHtml = '';
+      if (st === 'submitted') {
+        actionsHtml +=
+          '<button type="button" onclick="window.app.approveSingleEntry(\'' + e.id + '\')" class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">核准</button>' +
+          '<button type="button" onclick="window.app.openSingleRejectModal(\'' + e.id + '\')" class="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">退回</button>';
+      } else if (superMgr && st === 'approved') {
+        actionsHtml +=
+          '<button type="button" onclick="window.app.unlockSingleEntry(\'' + e.id + '\')" class="px-2.5 py-1 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition">解鎖此筆</button>';
+      }
+
+      const hrsText = full ? '整天休假' : formatHoursShort(getEntryHours(e));
+      const rowBg = st === 'rejected' ? 'bg-red-50/40' : (st === 'approved' ? 'bg-emerald-50/30' : '');
+
+      return `
+        <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm ${rowBg}">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dotColor}"></span>
+              <span class="font-medium text-gray-900 break-words">${titleText}</span>
+              ${stBadge}${fullBadge}
+              ${timeBadge}${proxyBadge}
+              <span class="text-xs text-gray-500">${note ? escapeHtml(note) : '無備註'}</span>
+            </div>
+            ${rejectReasonHtml}
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0 justify-end">
+            <span class="font-bold text-gray-800 tabular-nums">${hrsText}</span>${actionsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // 單筆／整日退回彈窗送出監聽
+    const singleRejectFormEl = document.getElementById('singleRejectForm');
+    if (singleRejectFormEl) {
+      singleRejectFormEl.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (!isManager()) return;
+        const entryId = document.getElementById('singleRejectEntryId').value;
+        const subId = document.getElementById('singleRejectSubId').value;
+        const reason = document.getElementById('singleRejectReasonInput').value.trim();
+        const saveBtn = document.getElementById('singleRejectSaveBtn');
+        if (saveBtn) saveBtn.disabled = true;
+
+        try {
+          if (entryId) {
+            // 單筆退回
+            const entry = (state.timeEntries || []).find(x => x.id === entryId);
+            if (!entry) {
+              showToast('找不到該筆工時或休假明細。', 'warning');
+              return;
+            }
+            const patch = {
+              itemStatus: 'rejected',
+              itemRejectReason: reason,
+              reviewedBy: state.authUser.uid,
+              reviewedAt: serverTimestamp(),
+            };
+            await updateDoc(docRef('timeEntries', entryId), patch);
+            await syncDailySubmissionFromEntries(entry.userId, entry.workDate, {
+              overrideMap: { [entryId]: patch },
+              fallbackReason: reason,
+            });
+            window.app.closeSingleRejectModal();
+            showToast('已退回該筆明細，成員可單獨修改後重新送出', 'success');
+          } else if (subId) {
+            // 整日退回（僅退回該日待審核項目，保留已核准明細）
+            const sub = (state.dailySubmissions || []).find(s => s.id === subId);
+            if (!sub) return;
+            const pendingEntries = (state.timeEntries || []).filter(
+              e => e.userId === sub.userId && e.workDate === sub.workDate && getEntryStatus(e) === 'submitted'
+            );
+            const overrideMap = {};
+            const patch = {
+              itemStatus: 'rejected',
+              itemRejectReason: reason,
+              reviewedBy: state.authUser.uid,
+              reviewedAt: serverTimestamp(),
+            };
+            await Promise.all(pendingEntries.map(e => {
+              overrideMap[e.id] = patch;
+              return updateDoc(docRef('timeEntries', e.id), patch);
+            }));
+            if (pendingEntries.length > 0) {
+              await syncDailySubmissionFromEntries(sub.userId, sub.workDate, {
+                overrideMap,
+                fallbackReason: reason,
+              });
+            } else {
+              await setDoc(docRef('dailySubmissions', subId), {
+                userId: sub.userId,
+                workDate: sub.workDate,
+                status: 'rejected',
+                rejectReason: reason,
+                hiddenFromHistory: false,
+                reviewedBy: state.authUser.uid,
+                reviewedAt: serverTimestamp(),
+              }, { merge: true });
+            }
+            window.app.closeSingleRejectModal();
+            showToast(`已退回 ${sub.workDate} 待審核明細（共 ${pendingEntries.length} 筆）`, 'success');
+          }
+        } catch (err) {
+          showToast('退回失敗：' + err.message, 'error');
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    }
     // ==================== 對外操作介面 window.app ====================
     window.app = {
+      async approveSingleEntry(entryId) {
+        if (!isManager()) return;
+        const entry = (state.timeEntries || []).find(e => e.id === entryId);
+        if (!entry) return;
+        try {
+          const patch = {
+            itemStatus: 'approved',
+            itemRejectReason: '',
+            reviewedBy: state.authUser.uid,
+            reviewedAt: serverTimestamp(),
+          };
+          await updateDoc(docRef('timeEntries', entryId), patch);
+          await syncDailySubmissionFromEntries(entry.userId, entry.workDate, {
+            overrideMap: { [entryId]: patch },
+          });
+          showToast('已核准該筆明細', 'success');
+        } catch (err) {
+          showToast('核准失敗：' + err.message, 'error');
+        }
+      },
+      async approveDayPendingEntries(subId) {
+        if (!isManager()) return;
+        const sub = (state.dailySubmissions || []).find(s => s.id === subId);
+        if (!sub) return;
+        try {
+          const pendingEntries = (state.timeEntries || []).filter(
+            e => e.userId === sub.userId && e.workDate === sub.workDate && getEntryStatus(e) === 'submitted'
+          );
+          const overrideMap = {};
+          const patch = {
+            itemStatus: 'approved',
+            itemRejectReason: '',
+            reviewedBy: state.authUser.uid,
+            reviewedAt: serverTimestamp(),
+          };
+          await Promise.all(pendingEntries.map(e => {
+            overrideMap[e.id] = patch;
+            return updateDoc(docRef('timeEntries', e.id), patch);
+          }));
+          if (pendingEntries.length > 0) {
+            await syncDailySubmissionFromEntries(sub.userId, sub.workDate, { overrideMap });
+          } else {
+            await setDoc(docRef('dailySubmissions', subId), {
+              userId: sub.userId,
+              workDate: sub.workDate,
+              status: 'approved',
+              rejectReason: '',
+              hiddenFromHistory: false,
+              reviewedBy: state.authUser.uid,
+              reviewedAt: serverTimestamp(),
+            }, { merge: true });
+          }
+          showToast(`已核准 ${sub.workDate} 全部待審明細（共 ${pendingEntries.length} 筆）`, 'success');
+        } catch (err) {
+          showToast('核准失敗：' + err.message, 'error');
+        }
+      },
+      openSingleRejectModal(entryId = '', subId = '') {
+        if (!isManager()) return;
+        document.getElementById('singleRejectEntryId').value = entryId || '';
+        document.getElementById('singleRejectSubId').value = subId || '';
+        document.getElementById('singleRejectReasonInput').value = '';
+
+        const titleEl = document.getElementById('singleRejectTitle');
+        const descEl = document.getElementById('singleRejectDesc');
+
+        if (entryId) {
+          const entry = (state.timeEntries || []).find(e => e.id === entryId);
+          if (!entry) return;
+          const uName = getUserDisplayName(getUserById(entry.userId));
+          const leave = isLeaveEntry(entry);
+          const p = leave ? null : getProjectById(entry.projectId);
+          const itemLabel = leave ? (getLeaveInfo(entry)?.leaveType || '休假') : (p?.name || '工時明細');
+          titleEl.textContent = '單筆退回確認';
+          descEl.textContent = `${uName}｜${entry.workDate}｜${itemLabel}（僅退回此筆，同日其餘已核准或待審項目不受影響）`;
+        } else if (subId) {
+          const sub = (state.dailySubmissions || []).find(s => s.id === subId);
+          if (!sub) return;
+          const uName = getUserDisplayName(getUserById(sub.userId));
+          titleEl.textContent = '整日退回確認';
+          descEl.textContent = `${uName}｜${sub.workDate}（退回本日所有待審核明細，已核准之單筆仍會保留鎖定）`;
+        }
+        document.getElementById('singleRejectModal').classList.remove('hidden');
+      },
+      closeSingleRejectModal() {
+        document.getElementById('singleRejectModal').classList.add('hidden');
+      },
+      async unlockSingleEntry(entryId) {
+        if (!isSuperManager()) {
+          showToast('您沒有解除單筆鎖定的權限。', 'warning');
+          return;
+        }
+        const entry = (state.timeEntries || []).find(e => e.id === entryId);
+        if (!entry) return;
+        const uName = getUserDisplayName(getUserById(entry.userId));
+        const { confirmed } = await showConfirmDialog({
+          title: '解除單筆鎖定確認',
+          message: `確定要解除「${uName}」於 ${entry.workDate} 的此筆明細鎖定嗎？\n（解鎖後此筆將恢復為草稿狀態，其餘明細維持原狀態）`,
+          confirmText: '確定解鎖',
+        });
+        if (!confirmed) return;
+        try {
+          const patch = { itemStatus: 'draft', itemRejectReason: '' };
+          await updateDoc(docRef('timeEntries', entryId), patch);
+          await syncDailySubmissionFromEntries(entry.userId, entry.workDate, {
+            overrideMap: { [entryId]: patch },
+          });
+          showToast('已解除此筆明細鎖定', 'success');
+        } catch (err) {
+          showToast('解鎖失敗：' + err.message, 'error');
+        }
+      },
       toggleDailyProjectReminder() {
         state.dailyProjectReminderExpanded = !state.dailyProjectReminderExpanded;
         renderApp();
@@ -9884,8 +10273,8 @@
           showToast('僅能編輯自己的工時或休假紀錄。', 'warning');
           return;
         }
-        if (isDateLocked(state.authUser.uid, entry.workDate)) {
-          showToast(`${entry.workDate} 日報已鎖定，無法編輯。`, 'warning');
+        if (isEntryLocked(entry)) {
+          showToast(`${entry.workDate} 此筆紀錄已送審或核准（鎖定中），無法編輯。`, 'warning');
           return;
         }
         openEntryModal({ editEntry: entry });
@@ -9893,10 +10282,10 @@
       openMonthlyEntry(entryId, workDate) {
         const entry = state.timeEntries.find(e => e.id === entryId);
         if (!entry || entry.userId !== state.authUser.uid) return;
-        const st = getDayStatus(state.authUser.uid, workDate || entry.workDate);
+        const st = getEntryStatus(entry);
         if (st === 'approved') return;
         if (st === 'submitted') {
-          showToast(`${entry.workDate} 日報已送出「待審核」（鎖定中），需待主管退回或解除鎖定後方可編輯。`, 'warning');
+          showToast(`${entry.workDate} 此筆紀錄已送出「待審核」（鎖定中），需待主管退回或解除鎖定後方可編輯。`, 'warning');
           return;
         }
         openEntryModal({ editEntry: entry });
@@ -9912,8 +10301,12 @@
       async deleteEntry(entryId) {
         const entry = state.timeEntries.find(e => e.id === entryId);
         if (!entry) return;
-        if (isDateLocked(state.authUser.uid, entry.workDate)) {
-          showToast('該日日報已鎖定，無法刪除。', 'warning');
+        if (entry.userId !== state.authUser.uid) {
+          showToast('僅能刪除自己的工時或休假紀錄。', 'warning');
+          return;
+        }
+        if (isEntryLocked(entry)) {
+          showToast('此筆紀錄已送審或核准（鎖定中），無法刪除。', 'warning');
           return;
         }
         const { confirmed } = await showConfirmDialog({
@@ -9925,6 +10318,31 @@
         if (!confirmed) return;
         try {
           await deleteDoc(docRef('timeEntries', entryId));
+
+          // 若該日原為「已退回」狀態，刪除這筆退回明細後自動同步當日日報狀態（避免殘留退回提醒）
+          const subId = `${entry.userId}_${entry.workDate}`;
+          const existingSub = (state.dailySubmissions || []).find(s => s.id === subId);
+          if (existingSub && existingSub.status === 'rejected') {
+            const remaining = (state.timeEntries || []).filter(
+              e => e.userId === entry.userId && e.workDate === entry.workDate && e.id !== entryId
+            );
+            if (remaining.length === 0) {
+              await deleteDoc(docRef('dailySubmissions', subId));
+            } else if (!remaining.some(e => getEntryStatus(e) === 'rejected')) {
+              const nextStatus = remaining.some(e => getEntryStatus(e) === 'submitted')
+                ? 'submitted'
+                : (remaining.every(isEntryApproved) ? 'approved' : 'draft');
+              await setDoc(docRef('dailySubmissions', subId), {
+                userId: entry.userId,
+                workDate: entry.workDate,
+                status: nextStatus,
+                rejectReason: '',
+                hiddenFromHistory: false,
+                updatedAt: serverTimestamp(),
+              }, { merge: true });
+            }
+          }
+
           showToast('已刪除紀錄', 'info');
         } catch (err) {
           showToast('刪除失敗：' + err.message, 'error');
@@ -10026,51 +10444,78 @@
           return;
         }
 
+        // 僅篩選尚未鎖定（草稿或已退回）的明細進行送審
+        const submittableEntries = dayEntries.filter(e => !isEntryLocked(e));
+        if (submittableEntries.length === 0) {
+          showToast(`${workDate} 所有明細皆已送審或核准，無須重複送出。`, 'info');
+          return;
+        }
+
         const today = getTodayStr();
         const workHours = dayEntries.filter(e => !isLeaveEntry(e)).reduce((s, e) => s + getEntryHours(e), 0);
         const hasFullLeave = dayEntries.some(isFullDayLeave);
         const leaveHours = dayEntries.filter(e => isLeaveEntry(e) && !isFullDayLeave(e)).reduce((s, e) => s + getEntryHours(e), 0);
         const totalHours = Math.round((workHours + leaveHours) * 100) / 100;
 
-        const warnings = [];
+        const reasons = [];
         if (workDate !== today) {
-          warnings.push(`• 送出日期（${workDate}）非今天（${today}）`);
+          reasons.push(`送出日期（${workDate}）非今天（${today}）`);
         }
         if (!hasFullLeave && totalHours < 8) {
-          warnings.push(`• 當日時數未滿 8 小時（目前工作 ${formatHoursShort(workHours)}${leaveHours > 0 ? `＋休假 ${formatHoursShort(leaveHours)}` : ''}）`);
+          reasons.push(`當日時數未滿 8 小時（目前工作 ${formatHoursShort(workHours)}${leaveHours > 0 ? `＋休假 ${formatHoursShort(leaveHours)}` : ''}）`);
         }
-        if (warnings.length > 0) {
-          const hasLeave = dayEntries.some(isLeaveEntry);
+
+        let submitLeaveOnly = false;
+        if (reasons.length > 0) {
+          const hasSubmittableLeave = submittableEntries.some(isLeaveEntry);
           const isUnder8Hours = !hasFullLeave && totalHours < 8;
-          const isUnder8NoLeave = isUnder8Hours && !hasLeave;
+          const isUnder8NoLeave = isUnder8Hours && !hasSubmittableLeave;
 
           let confirmBtnLabel = '確定';
           let countdownSec = 0;
-          let actionHint = '點選「確定」仍將送出日報；點選「取消」可返回修改。';
+          let actionHint = '點選「確定」仍將送出未審明細；點選「取消」可返回修改。';
 
           if (isUnder8NoLeave) {
-            // 當日工時未滿 8 小時且無休假：維持「確定」，但須倒數 3 秒才能點選
             confirmBtnLabel = '確定';
             countdownSec = 3;
-            actionHint = '點選「確定」（需倒數 3 秒）仍將送出日報；點選「取消」可返回修改。';
-          } else if (hasLeave) {
-            // 有休假且觸發提醒（如工作 4h＋休假 3h 或僅登記休假）：改為「僅送出休假」
+            actionHint = '點選「確定」（需倒數 3 秒）仍將送出；點選「取消」可返回修改。';
+          } else if (hasSubmittableLeave && isUnder8Hours) {
+            // 有尚未送出的休假且當日未滿 8h：提供「僅送出休假」，送出後工作工時仍可繼續編輯補填
             confirmBtnLabel = '僅送出休假';
             countdownSec = 0;
-            actionHint = '點選「僅送出休假」仍將送出；點選「取消」可返回修改。';
+            submitLeaveOnly = true;
+            actionHint = '點選「僅送出休假」將只送審休假項目，當日工作工時仍可繼續補填後再送出；點選「取消」可返回修改。';
           }
 
           const { confirmed } = await showConfirmDialog({
             title: '送出日報提醒',
-            message: `${warnings.join('\n')}\n\n${actionHint}`,
+            message: `${reasons.map(r => `• ${r}`).join('\n')}\n\n${actionHint}`,
             confirmText: confirmBtnLabel,
             countdownSeconds: countdownSec,
           });
           if (!confirmed) return;
         }
 
+        const targetsToSubmit = submitLeaveOnly
+          ? submittableEntries.filter(isLeaveEntry)
+          : submittableEntries;
+
+        if (targetsToSubmit.length === 0) {
+          showToast('查無可送出的明細。', 'warning');
+          return;
+        }
+
         const subId = `${uid}_${workDate}`;
         try {
+          await Promise.all(
+            targetsToSubmit.map(e =>
+              updateDoc(docRef('timeEntries', e.id), {
+                itemStatus: 'submitted',
+                itemRejectReason: '',
+                submittedAt: serverTimestamp(),
+              })
+            )
+          );
           await setDoc(docRef('dailySubmissions', subId), {
             userId: uid,
             workDate,
@@ -10079,7 +10524,12 @@
             hiddenFromHistory: false,
             submittedAt: serverTimestamp(),
           }, { merge: true });
-          showToast(`${workDate} 日報已送出審核`, 'success');
+          showToast(
+            submitLeaveOnly
+              ? `${workDate} 休假紀錄（${targetsToSubmit.length} 筆）已送出審核，工作工時仍可補填`
+              : `${workDate} 日報（${targetsToSubmit.length} 筆明細）已送出審核`,
+            'success'
+          );
         } catch (err) {
           showToast('送出失敗：' + err.message, 'error');
         }
@@ -10340,6 +10790,10 @@
         if (!confirmed) return;
         const subId = `${userId}_${workDate}`;
         try {
+          const dayEntries = (state.timeEntries || []).filter(e => e.userId === userId && e.workDate === workDate);
+          await Promise.all(
+            dayEntries.map(e => updateDoc(docRef('timeEntries', e.id), { itemStatus: 'draft', itemRejectReason: '' }))
+          );
           await deleteDoc(docRef('dailySubmissions', subId));
           showToast(`已解除 ${uName}（${workDate}）的日報鎖定，現可編輯`, 'success');
         } catch (err) {

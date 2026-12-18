@@ -2275,6 +2275,16 @@
     function isSuperManager() {
       return Boolean(state.authUser && state.authUser.uid === SUPER_MANAGER_UID);
     }
+    // 額外開放「專案管理」權限之成員名單（日後若需新增其他人，直接於陣列補上姓名即可）
+    const PROJECT_MANAGER_USER_NAMES = ['廖祉涵'];
+
+    function canManageProjects() {
+      if (isManager()) return true;
+      const me = state.profile || (state.authUser ? getUserById(state.authUser.uid) : null);
+      if (!me) return false;
+      const name = (getUserDisplayName(me) || me.name || me.displayName || '').trim();
+      return PROJECT_MANAGER_USER_NAMES.includes(name);
+    }
     function isAccountant() {
       return state.profile && state.profile.role === 'accountant';
     }
@@ -2805,18 +2815,7 @@
           console.error('users snapshot error:', err);
           showToast('讀取成員資料失敗：' + err.message, 'error');
         });
-
-        const subProjects = onSnapshot(colRef('projects'), (snap) => {
-          state.projects = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-            .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
-          writeStaticCache('projects', state.projects);
-          renderApp();
-          maybeShowDeadlinePopup();
-        }, (err) => {
-          console.error('projects snapshot error:', err);
-        });
-
-        state.unsubscribers.push(subUsers, subProjects);
+        state.unsubscribers.push(subUsers);
       } else {
         const cachedUsers = readStaticCache('users');
         if (cachedUsers && cachedUsers.length > 0) {
@@ -2837,7 +2836,20 @@
             showToast('讀取成員資料失敗：' + err.message, 'error');
           });
         }
+      }
 
+      if (canManageProjects()) {
+        const subProjects = onSnapshot(colRef('projects'), (snap) => {
+          state.projects = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-Hant'));
+          writeStaticCache('projects', state.projects);
+          renderApp();
+          maybeShowDeadlinePopup();
+        }, (err) => {
+          console.error('projects snapshot error:', err);
+        });
+        state.unsubscribers.push(subProjects);
+      } else {
         const cachedProjects = readStaticCache('projects');
         if (cachedProjects && cachedProjects.length > 0) {
           state.projects = cachedProjects;
@@ -3120,10 +3132,14 @@
       items.push(
         { id: 'overtime', label: '加班統計', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' }
       );
+      if (canManageProjects()) {
+        items.push(
+          { id: 'projects', label: '專案管理', icon: 'M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z' }
+        );
+      }
       if (isManager()) {
         items.push(
-          { id: 'projects', label: '專案管理', icon: 'M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z' },
-          { id: 'team', label: '團隊管理', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' }
+          { id: 'team', label: '團隊管理', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' }
         );
       }
 
@@ -3162,7 +3178,7 @@
         case 'approvals': container.innerHTML = isManager() ? renderApprovalsPage() : renderDailyPage(); break;
         case 'reports': container.innerHTML = isManager() ? renderReportsPage() : renderDailyPage(); break;
         case 'overtime': container.innerHTML = renderOvertimePage(); break;
-        case 'projects': container.innerHTML = isManager() ? renderProjectsPage() : renderDailyPage(); break;
+        case 'projects': container.innerHTML = canManageProjects() ? renderProjectsPage() : renderDailyPage(); break;
         case 'team': container.innerHTML = isManager() ? renderTeamPage() : renderDailyPage(); break;
         default: container.innerHTML = renderDailyPage();
       }

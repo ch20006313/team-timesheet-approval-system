@@ -1361,6 +1361,7 @@
       where,
       serverTimestamp
     } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+    import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js';
 
     // ==================== Firebase 連線設定（固定沿用您的設定與環境路徑判斷） ====================
     const FIREBASE_CONFIG_OVERRIDE = {
@@ -1390,7 +1391,14 @@
       ? __app_id
       : 'team-timesheet-v1';
 
-    const fbApp = initializeApp(firebaseConfig);
+    const fbApp = initializeApp(firebaseConfig);    
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    initializeAppCheck(fbapp, {
+      provider: new ReCaptchaV3Provider('6Lc_Q00uAAAAAClgrUBPNM7R0ALF0FU2PdieB7fZ'),
+      isTokenAutoRefreshEnabled: true,
+    });
     const auth = getAuth(fbApp);
     const db = getFirestore(fbApp);
 
@@ -1699,6 +1707,7 @@
       projectsSearch: '',
       projectsCategory: '估價',
       teamShowActions: false,
+      registrationEnabled: false,
       entryModalMode: 'work',
       onsitePrimaryEntryId: '',
       onsiteInitialWorkEntryIds: [],
@@ -2816,6 +2825,14 @@
           showToast('讀取成員資料失敗：' + err.message, 'error');
         });
         state.unsubscribers.push(subUsers);
+        const subRegSetting = onSnapshot(docRef('appSettings', 'registration'), (snap) => {
+          state.registrationEnabled = Boolean(snap.exists() && snap.data()?.enabled === true);
+          syncRegistrationToggleUI();
+          if (state.activePage === 'team') renderApp();
+        }, (err) => {
+          console.error('registration setting snapshot error:', err);
+        });
+        state.unsubscribers.push(subRegSetting);
       } else {
         const cachedUsers = readStaticCache('users');
         if (cachedUsers && cachedUsers.length > 0) {
@@ -3086,6 +3103,10 @@
       try {
         const allUsersSnap = await getDocs(colRef('users'));
         const role = allUsersSnap.empty ? 'manager' : 'member';
+        if (!state.registrationEnabled) {
+          showToast('目前未開放新成員註冊，請聯繫主管於「團隊管理」開啟註冊。', 'warning');
+          return;
+        }
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         await setDoc(docRef('users', cred.user.uid), {
           name,
@@ -5784,9 +5805,10 @@
         const pMap = new Map();
         rawPMap.forEach((rec, dStr) => {
           if (hasAnyApprovedEntryOnDate(u.id, dStr)) pMap.set(dStr, rec);
-        });
-        const makeupMap = isOnsite ? new Map() : buildMakeupPunchMapFromEntries(u.id, monthEntries);
-        const hasMonthPunch = isOnsite ? pMap.size > 0 : (rawPMap.size > 0 || makeupMap.size > 0);
+        });        
+        const hasImportedPunch = !isOnsite && rawPMap.size > 0;
+        const makeupMap = hasImportedPunch ? buildMakeupPunchMapFromEntries(u.id, monthEntries) : new Map();
+        const hasMonthPunch = isOnsite ? pMap.size > 0 : hasImportedPunch;
 
         const allDates = new Set([...dMap.keys(), ...lMap.keys(), ...pMap.keys(), ...makeupMap.keys()]);
         const dailyRows = [];
@@ -6316,14 +6338,26 @@
                 ? '管理團隊成員顯示名稱、單位角色（主管／會計／成員）與帳號狀態；刪除成員須經過 10 秒倒數確認。'
                 : '檢視團隊成員工時與目前期限內執行專案數；點擊「管理操作」可展開角色與帳號管理功能。'}</p>
             </div>
-            <button type="button" onclick="window.app.toggleTeamActions()"
-              class="px-4 py-2 rounded-lg text-xs font-semibold border transition shrink-0 ${
-                showActions
-                  ? 'bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200'
-                  : 'bg-[#EEF2FF] border-[#C7D2FE] text-[#4F46E5] hover:bg-[#E0E7FF]'
-              }">
-              ${showActions ? '收合管理操作' : '管理操作'}
-            </button>
+            <div class="flex items-center gap-2 flex-wrap shrink-0">
+              <button type="button" onclick="window.app.toggleRegistrationOpen()"
+                title="僅開啟期間，登入畫面才會顯示「註冊」選項；建議新成員註冊完成後即關閉以策安全"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border transition ${
+                  state.registrationEnabled
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                }">
+                <span class="w-2 h-2 rounded-full ${state.registrationEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'}"></span>
+                <span>新成員註冊：${state.registrationEnabled ? '開啟中' : '已關閉'}</span>
+              </button>
+              <button type="button" onclick="window.app.toggleTeamActions()"
+                class="px-4 py-2 rounded-lg text-xs font-semibold border transition ${
+                  showActions
+                    ? 'bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200'
+                    : 'bg-[#EEF2FF] border-[#C7D2FE] text-[#4F46E5] hover:bg-[#E0E7FF]'
+                }">
+                ${showActions ? '收合管理操作' : '管理操作'}
+              </button>
+            </div>
           </div>
 
           <div class="card overflow-x-auto">
@@ -7862,10 +7896,10 @@
         const ws = wb.addWorksheet(sheetName);
 
         const widths = [
-          9, 15, 11,                    // A, B, C
+          16, 14, 11,                    // A, B, C
           8, 8, 8, 8, 8, 8,             // D~I (hidden)
           14, 14, 9,                    // J(上班), K(下班), L(加班)
-          9, 9, 9, 9, 9, 9, 9, 9, 9,    // M(公假1)~U(其他9)
+          9, 9, 9, 9, 9, 18, 9, 9, 9,    // M(公假1)~U(其他9)
           26                            // V(其他備註)
         ];
         widths.forEach((w, i) => {
@@ -7879,7 +7913,7 @@
           1: '部門1', 2: '名稱', 3: '日期',
           10: '上班', 11: '下班', 12: '加班',
           13: '公假(1)', 14: '事假(2)', 15: '病假(3)', 16: '特休(4)',
-          17: '出差(5)', 19: '產假(7)', 20: '喪假(8)', 21: '其他(9)',
+          17: '出差(5)', 18: '休假-其他', 19: '產假(7)', 20: '喪假(8)', 21: '其他(9)',
           22: '其他備註'
         };
         Object.entries(headers).forEach(([colIdx, text]) => {
@@ -7910,11 +7944,16 @@
             if (leaveInfo && leaveInfo.isFullDay) fullLeaveDates.add(e.workDate);
             const hrs = leaveInfo ? leaveInfo.hours : 0;
             if (hrs > 0) {
-              const cIdx = mapLeaveNoteToColumnIndex(leaveInfo.leaveType || getEntryNote(e));
+              let cIdx = mapLeaveNoteToColumnIndex(leaveInfo.leaveType || getEntryNote(e));
+              // 「其他」假別統一輸出至 R 欄（第 18 欄：休假-其他），並將備註直接附掛於該欄數字後方
+              if (cIdx === 21 || leaveInfo.leaveType === '其他') {
+                cIdx = 18;
+              }
               if (!leaveMap.has(e.workDate)) leaveMap.set(e.workDate, {});
               const obj = leaveMap.get(e.workDate);
               obj[cIdx] = Math.round(((obj[cIdx] || 0) + hrs) * 100) / 100;
-              if (cIdx === 21 && leaveInfo.otherNote) {
+
+              if (cIdx === 18 && leaveInfo.otherNote) {
                 if (!otherNoteMap.has(e.workDate)) otherNoteMap.set(e.workDate, []);
                 otherNoteMap.get(e.workDate).push(leaveInfo.otherNote);
               }
@@ -7933,10 +7972,10 @@
         let sumOtOver2 = 0;
         let sumOnlineOt = 0;
         let sumLeaveHours = 0;
-     const makeupMap = isTainanOnsiteUser(u)
-          ? new Map()
-          : buildMakeupPunchMapFromEntries(u.id, myMonthEntries);
-        const effectiveHasPunchWithMakeup = effectiveHasPunch || makeupMap.size > 0;
+     const makeupMap = (!isTainanOnsiteUser(u) && effectiveHasPunch)
+          ? buildMakeupPunchMapFromEntries(u.id, myMonthEntries)
+          : new Map();
+        const effectiveHasPunchWithMakeup = effectiveHasPunch;
 
         const datesToList = [];
         for (let day = 1; day <= lastDay; day++) {
@@ -8048,7 +8087,13 @@
             if (hrs > 0) {
               const cell = row.getCell(cIdx);
               cell.value = hrs;
-              cell.numFmt = '0.##';
+              const baseNumFmt = Number.isInteger(hrs) ? '0' : '0.##';
+              if (cIdx === 18 && Array.isArray(item.otherNotes) && item.otherNotes.length > 0) {
+                const safeNote = item.otherNotes.join('、').replace(/"/g, '');
+                cell.numFmt = `${baseNumFmt}"(${safeNote})"`;
+              } else {
+                cell.numFmt = baseNumFmt;
+              }
               colSum[cIdx] = Math.round((colSum[cIdx] + hrs) * 100) / 100;
               colCnt[cIdx] += 1;
             }
@@ -8194,6 +8239,71 @@
             cell.numFmt = '000';
           }
         }
+        // ==================== 薪資輸入（B4）與加班費／出差費自動計算公式區（A4:B13） ====================
+        const tripDaysResult = colCnt[17] || 0;
+        const initWithin2 = typeof sumOtWithin2 !== 'undefined' ? sumOtWithin2 : 0;
+        const initOver2 = typeof sumOtOver2 !== 'undefined' ? sumOtOver2 : 0;
+        const payrollCalcRows = [
+          {
+            r: 4, label: '月薪（填寫）', value: null, numFmt: '#,##0',
+            labelBg: 'FFFEF08A', valBg: 'FFFEF9C3', bold: true, color: 'FF854D0E',
+          },
+          {
+            r: 5, label: '基本時薪', value: { formula: 'IF(B4>0,B4/240,0)', result: 0 }, numFmt: '#,##0.00',
+            labelBg: 'FFF9FAFB', valBg: 'FFFFFFFF', bold: false, color: 'FF374151',
+          },
+          {
+            r: 6, label: '加班2小時內(h)', value: { formula: `L${sumRowNum}-B7`, result: initWithin2 }, numFmt: '0.##',
+            labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
+          },
+          {
+            r: 7, label: '加班超過2小時(h)', value: { formula: `SUMIF(L2:L${lastDataRow},">2")-2*COUNTIF(L2:L${lastDataRow},">2")`, result: initOver2 }, numFmt: '0.##',
+            labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
+          },
+          {
+            r: 8, label: '加班費(×1.34)', value: { formula: 'IF(B4>0,ROUND((B4/240)*1.34*B6,0),0)', result: 0 }, numFmt: '#,##0',
+            labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
+          },
+          {
+            r: 9, label: '加班費(×1.67)', value: { formula: 'IF(B4>0,ROUND((B4/240)*1.67*B7,0),0)', result: 0 }, numFmt: '#,##0',
+            labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
+          },
+          {
+            r: 10, label: '加班費小計', value: { formula: 'B8+B9', result: 0 }, numFmt: '#,##0',
+            labelBg: 'FFEEF2FF', valBg: 'FFEEF2FF', bold: true, color: 'FF3730A3',
+          },
+          {
+            r: 11, label: '出差天數', value: { formula: `Q${cntRowNum}`, result: tripDaysResult }, numFmt: '0.##',
+            labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
+          },
+          {
+            r: 12, label: '出差費(×500)', value: { formula: 'B11*500', result: tripDaysResult * 500 }, numFmt: '#,##0',
+            labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
+          },
+          {
+            r: 13, label: '應發總計', value: { formula: 'B4+B10+B12', result: tripDaysResult * 500 }, numFmt: '#,##0',
+            labelBg: 'FFECFDF5', valBg: 'FFECFDF5', bold: true, color: 'FF065F46',
+          },
+        ];
+
+        payrollCalcRows.forEach((item) => {
+          const rObj = ws.getRow(item.r);
+          const lblCell = rObj.getCell(1);
+          const valCell = rObj.getCell(2);
+
+          lblCell.value = item.label;
+          lblCell.font = { name: '新細明體', size: 11, bold: item.bold, color: { argb: item.color } };
+          lblCell.alignment = { horizontal: 'left', vertical: 'middle' };
+          lblCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.labelBg } };
+          lblCell.border = thinBorder;
+
+          valCell.value = item.value;
+          valCell.numFmt = item.numFmt;
+          valCell.font = { name: '新細明體', size: 11, bold: item.bold, color: { argb: item.color } };
+          valCell.alignment = { horizontal: 'right', vertical: 'middle' };
+          valCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.valBg } };
+          valCell.border = thinBorder;
+        });
       });
 
       const fileSuffix = targetUsers.length === 1 ? `_${getUserDisplayName(targetUsers[0])}` : '';
@@ -9272,8 +9382,80 @@
         }
       });
     }
+    // ==================== 主管開關「新成員註冊」控制（關閉時自動隱藏登入頁註冊選項） ====================
+    function syncRegistrationToggleUI() {
+      const enabled = Boolean(state.registrationEnabled);
+      const authRoot = document.getElementById('authView')
+        || document.getElementById('authScreen')
+        || document.getElementById('loginView')
+        || document.getElementById('loginScreen')
+        || document.querySelector('#authForm, #loginForm')?.closest('div.min-h-screen, section, main, div');
+      if (!authRoot) return;
+
+      // 自動辨識登入畫面的「註冊」頁籤／切換按鈕（首次標記 data-reg-switch="1" 以利開關切換）
+      authRoot.querySelectorAll('button, a').forEach(el => {
+        if (el.type === 'submit') return;
+        const txt = (el.textContent || '').trim();
+        if (txt.includes('註冊') && !txt.includes('忘記密碼')) {
+          el.dataset.regSwitch = '1';
+        }
+      });
+
+      authRoot.querySelectorAll('[data-reg-switch="1"]').forEach(el => {
+        el.classList.toggle('hidden', !enabled);
+      });
+
+      // 若註冊已關閉且目前誤停在註冊分頁，自動切回「登入」分頁
+      if (!enabled) {
+        const loginTabBtn = Array.from(authRoot.querySelectorAll('button, a')).find(el => {
+          if (el.type === 'submit' || el.dataset.regSwitch === '1') return false;
+          const txt = (el.textContent || '').trim();
+          return txt === '登入' || txt === '成員登入' || txt === '帳號登入';
+        });
+        if (loginTabBtn) loginTabBtn.click();
+      }
+    }
+
+    async function loadRegistrationSetting() {
+      try {
+        const snap = await getDoc(docRef('appSettings', 'registration'));
+        state.registrationEnabled = Boolean(snap.exists() && snap.data()?.enabled === true);
+      } catch (err) {
+        console.warn('loadRegistrationSetting fallback (closed):', err);
+        state.registrationEnabled = false;
+      }
+      syncRegistrationToggleUI();
+    }
+
+    // 網頁載入初始化時讀取一次註冊開關狀態（僅 1 次讀取）
+    loadRegistrationSetting();
     // ==================== 對外操作介面 window.app ====================
     window.app = {
+      async toggleRegistrationOpen() {
+        if (!isManager()) return;
+        const nextVal = !state.registrationEnabled;
+        const { confirmed } = await showConfirmDialog({
+          title: nextVal ? '開啟新成員註冊確認' : '關閉新成員註冊確認',
+          message: nextVal
+            ? '確定要「開啟」新成員註冊功能嗎？\n開啟後登入畫面將出現註冊選項；建議待新成員完成註冊後再行關閉。'
+            : '確定要「關閉」新成員註冊功能嗎？\n關閉後登入畫面將隱藏註冊選項，僅既有帳號可登入（不影響已註冊成員）。',
+          confirmText: nextVal ? '確定開啟' : '確定關閉',
+        });
+        if (!confirmed) return;
+        try {
+          await setDoc(docRef('appSettings', 'registration'), {
+            enabled: nextVal,
+            updatedBy: state.authUser.uid,
+            updatedAt: serverTimestamp(),
+          }, { merge: true });
+          state.registrationEnabled = nextVal;
+          syncRegistrationToggleUI();
+          renderApp();
+          showToast(nextVal ? '已開啟新成員註冊（登入頁現已顯示註冊選項）' : '已關閉新成員註冊（登入頁已隱藏註冊選項）', 'success');
+        } catch (err) {
+          showToast('更新註冊開關失敗：' + err.message, 'error');
+        }
+      },
       async approveSingleEntry(entryId) {
         if (!isManager()) return;
         const entry = (state.timeEntries || []).find(e => e.id === entryId);

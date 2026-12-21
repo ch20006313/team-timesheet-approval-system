@@ -1419,6 +1419,17 @@
     const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他', '台南駐點'];
     const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '產假', '喪假', '其他'];
     const SUPER_MANAGER_UID = 'i0uCLJSy8tWOr5QZIDSJpGDw4Yw2';
+    // 缺日報提醒排除名單（不納入「審核管理 → 缺日報提醒」檢核與計數）
+    const MISSING_DAILY_EXCLUDED_EMAILS = new Set([
+      'peichen.tur@gmail.com',
+      '13213@gmail.com',
+    ]);
+
+    function isExcludedFromMissingDaily(userObj) {
+      if (!userObj) return false;
+      const email = String(userObj.email || '').trim().toLowerCase();
+      return Boolean(email && MISSING_DAILY_EXCLUDED_EMAILS.has(email));
+    }
     // 台南駐點專屬規則人員（未來建立帳號後自動生效）
     const TAINAN_ONSITE_USER_NAMES = ['陳勻柔', '陳瑞隆'];
 
@@ -4937,6 +4948,7 @@
       let totalDays = 0;
 
       state.users.forEach(u => {
+      if (isExcludedFromMissingDaily(u)) return; // 迴圈內第一行（for 迴圈則寫 continue;）
         const missingItems = [];
         checkDates.forEach(dateStr => {
           const st = getDayStatus(u.id, dateStr);
@@ -5076,7 +5088,7 @@
                     <select onchange="window.app.setMissingFilterUser(this.value)"
                       class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white min-w-[140px]">
                       <option value="all" ${state.missingFilterUserId === 'all' ? 'selected' : ''}>全部成員</option>
-                      ${state.users.map(u => `
+                      ${state.users.filter(u => !isExcludedFromMissingDaily(u)).map(u => `
                         <option value="${u.id}" ${state.missingFilterUserId === u.id ? 'selected' : ''}>${escapeHtml(getUserDisplayName(u))}</option>
                       `).join('')}
                     </select>

@@ -1361,7 +1361,7 @@
       where,
       serverTimestamp
     } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
-    import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js';
+    import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app-check.js';
 
     // ==================== Firebase 連線設定（固定沿用您的設定與環境路徑判斷） ====================
     const FIREBASE_CONFIG_OVERRIDE = {
@@ -1396,7 +1396,7 @@
       self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     }
     initializeAppCheck(fbApp, {
-      provider: new ReCaptchaV3Provider('6Lc_Q00uAAAAAClgrUBPNM7R0ALF0FU2PdieB7fZ'),
+      provider: new ReCaptchaEnterpriseProvider('6Lc_Q00uAAAAAOvKT6uR6PC-whwvPY-G-0CQ_qgM'),
       isTokenAutoRefreshEnabled: true,
     });
     const auth = getAuth(fbApp);

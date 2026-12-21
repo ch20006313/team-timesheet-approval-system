@@ -2975,6 +2975,7 @@
           state.deadlinePopupShown = false;
           document.getElementById('appShell').classList.add('hidden');
           document.getElementById('authView').classList.remove('hidden');
+          loadRegistrationSetting();
           hideInitOverlay();
           return;
         }
@@ -9388,13 +9389,12 @@
       const authRoot = document.getElementById('authView')
         || document.getElementById('authScreen')
         || document.getElementById('loginView')
-        || document.getElementById('loginScreen')
-        || document.querySelector('#authForm, #loginForm')?.closest('div.min-h-screen, section, main, div');
+        || document.getElementById('loginScreen');
       if (!authRoot) return;
 
-      // 自動辨識登入畫面的「註冊」頁籤／切換按鈕（首次標記 data-reg-switch="1" 以利開關切換）
+      // 辨識「註冊新帳號」頁籤按鈕（未寫 type="button" 的 <button> 預設 type 為 submit，故僅略過表單內的送出按鈕）
       authRoot.querySelectorAll('button, a').forEach(el => {
-        if (el.type === 'submit') return;
+        if (el.closest('form') && el.type === 'submit') return;
         const txt = (el.textContent || '').trim();
         if (txt.includes('註冊') && !txt.includes('忘記密碼')) {
           el.dataset.regSwitch = '1';
@@ -9403,12 +9403,18 @@
 
       authRoot.querySelectorAll('[data-reg-switch="1"]').forEach(el => {
         el.classList.toggle('hidden', !enabled);
+        el.style.display = enabled ? '' : 'none';
+        // 若外層為 2 欄 grid 頁籤列，隱藏註冊頁籤時讓「登入」頁籤自動撐滿整列
+        if (el.parentElement) {
+          el.parentElement.style.gridTemplateColumns = enabled ? '' : '1fr';
+        }
       });
 
-      // 若註冊已關閉且目前誤停在註冊分頁，自動切回「登入」分頁
+      // 若註冊已關閉且目前停在註冊分頁，自動切回「登入」分頁
       if (!enabled) {
         const loginTabBtn = Array.from(authRoot.querySelectorAll('button, a')).find(el => {
-          if (el.type === 'submit' || el.dataset.regSwitch === '1') return false;
+          if (el.closest('form') && el.type === 'submit') return false;
+          if (el.dataset.regSwitch === '1') return false;
           const txt = (el.textContent || '').trim();
           return txt === '登入' || txt === '成員登入' || txt === '帳號登入';
         });
@@ -9417,6 +9423,20 @@
     }
 
     async function loadRegistrationSetting() {
+      // 先以預設關閉狀態立即隱藏，避免載入瞬間閃現註冊選項
+      syncRegistrationToggleUI();
+      try {
+        const snap = await getDoc(docRef('appSettings', 'registration'));
+        state.registrationEnabled = Boolean(snap.exists() && snap.data()?.enabled === true);
+      } catch (err) {
+        console.warn('loadRegistrationSetting fallback (closed):', err);
+        state.registrationEnabled = false;
+      }
+      syncRegistrationToggleUI();
+    }
+
+    // 網頁載入初始化時立即隱藏並讀取一次註冊開關狀態（僅 1 次讀取）
+    loadRegistrationSetting();
       try {
         const snap = await getDoc(docRef('appSettings', 'registration'));
         state.registrationEnabled = Boolean(snap.exists() && snap.data()?.enabled === true);

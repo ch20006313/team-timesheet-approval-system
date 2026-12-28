@@ -445,8 +445,7 @@
                 <option value="公假">公假</option>
                 <option value="事假">事假</option>
                 <option value="病假">病假</option>
-                <option value="特休">特休</option>
-                <option value="出差">出差</option>                
+                <option value="特休">特休</option>                                
                 <option value="產假">產假</option>
                 <option value="喪假">喪假</option>
                 <option value="其他">其他</option>
@@ -1417,7 +1416,7 @@
     const WEEKDAY_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
     const WEEKDAY_FULL = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
     const PROJECT_CATEGORIES = ['估價', '查估', '用地', '其他', '台南駐點'];
-    const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '出差', '產假', '喪假', '其他'];
+    const LEAVE_TYPES = ['公假', '事假', '病假', '特休', '產假', '喪假', '其他'];
     const SUPER_MANAGER_UID = 'i0uCLJSy8tWOr5QZIDSJpGDw4Yw2';
     // 缺日報提醒排除名單（不納入「審核管理 → 缺日報提醒」檢核與計數）
     const MISSING_DAILY_EXCLUDED_EMAILS = new Set([
@@ -2099,6 +2098,68 @@
       return null;
     }
 
+    // 單筆打卡自動判讀（上班未打卡導致下班錯植於 J 欄時，結合補打卡與休假起迄時間校正，預設 >= 15:00 判為下班）
+    function normalizeSinglePunchRec(p, userId) {
+      if (!p) return p;
+      const rawIn = String(p.punchIn || '').trim();
+      const rawOut = String(p.punchOut || '').trim();
+      // 僅在「只有上班欄有時間、下班欄空白」時啟動校正；兩欄皆有或皆空時原樣保留
+      if (!rawIn || rawOut) return p;
+
+      const tMin = timeStrToMinutes(rawIn);
+      if (tMin === null) return p;
+
+      const dayEntries = (state.timeEntries || []).filter(
+        e => e.userId === userId && e.workDate === p.workDate
+      );
+
+      // 第 1 層：優先比對當日補打卡申報
+      const mkIn = dayEntries.find(e => !isLeaveEntry(e) && e.makeupPunchIn)?.makeupPunchIn || '';
+      const mkOut = dayEntries.find(e => !isLeaveEntry(e) && e.makeupPunchOut)?.makeupPunchOut || '';
+      if (mkIn && !mkOut) {
+        const mkInMin = timeStrToMinutes(mkIn);
+        if (mkInMin === null || tMin > mkInMin) {
+          return { ...p, punchIn: '', punchOut: rawIn, autoMovedToOut: true };
+        }
+      }
+      if (mkOut && !mkIn) {
+        const mkOutMin = timeStrToMinutes(mkOut);
+        if (mkOutMin === null || tMin < mkOutMin) {
+          return p;
+        }
+      }
+
+      // 第 2 層：比對當日部分休假起迄時間（兼顧上午休假與下午休假）
+      const partialLeaves = dayEntries
+        .filter(e => isLeaveEntry(e) && !isFullDayLeave(e))
+        .map(e => getLeaveInfo(e))
+        .filter(Boolean);
+
+      for (const lv of partialLeaves) {
+        const lvStart = timeStrToMinutes(lv.startTime);
+        const lvEnd = timeStrToMinutes(lv.endTime);
+        // 上午休假（自 09:00 前起休、下午才進公司）：打卡在休假結束時間附近 → 屬上班卡，不移動
+        if (lvStart !== null && lvEnd !== null && lvStart <= 9 * 60 && lvEnd >= 12 * 60) {
+          if (tMin >= lvEnd - 60 && tMin <= lvEnd + 45) {
+            return p;
+          }
+        }
+        // 下午休假（休至 17:00 以後）：打卡在休假開始或午休 12:00 附近 → 屬下班卡，自動移至 K 欄
+        if (lvStart !== null && lvEnd !== null && lvEnd >= 17 * 60 && lvStart >= 11 * 60 && lvStart <= 16 * 60) {
+          const preLunchTime = (lvStart === 13 * 60 + 30) ? 12 * 60 : lvStart;
+          if (Math.abs(tMin - preLunchTime) <= 60 || Math.abs(tMin - lvStart) <= 60) {
+            return { ...p, punchIn: '', punchOut: rawIn, autoMovedToOut: true };
+          }
+        }
+      }
+
+      // 第 3 層：一般預設規則，單筆打卡 >= 15:00 自動判為下班
+      if (tMin >= 15 * 60) {
+        return { ...p, punchIn: '', punchOut: rawIn, autoMovedToOut: true };
+      }
+      return p;
+    }
+
     function getPunchMapForUserMonth(userObj, ymStr) {
       const { start, end } = getMonthRange(ymStr);
       const uName = getUserDisplayName(userObj);
@@ -2109,7 +2170,7 @@
         const matched = (p.userId && p.userId === userObj.id)
           || (p.empName && p.empName === uName)
           || (uCode && p.empCode && p.empCode === uCode);
-        if (matched) map.set(p.workDate, p);
+        if (matched) map.set(p.workDate, normalizeSinglePunchRec(p, userObj.id));
       });
       return map;
     }
@@ -8175,47 +8236,59 @@
 
           if (item.isUncomputable || item.isOtMismatch) row.getCell(12).fill = lightOrangeFill;
         });
-        // 新增月加班與休假統計彙總（對應畫面：加班天數、2小時內、超過2小時、線上加班、休假合計）
-        ws.addRow([]);
-        const ytdStart = `${year}-01-01`;
-        let ytdLeaveHours = 0;
-        state.timeEntries
-          .filter(e =>
-            e.userId === u.id &&
-            isLeaveEntry(e) &&
-            e.workDate >= ytdStart &&
-            e.workDate <= end &&
-            isDayApproved(e.userId, e.workDate)
-          )
-          .forEach(e => {
-            const info = getLeaveInfo(e);
-            const hrs = info ? (Number(info.hours) || 0) : 0;
-            if (hrs > 0) ytdLeaveHours = Math.round((ytdLeaveHours + hrs) * 100) / 100;
-          });
-        const ytdLeaveDays = Math.round((ytdLeaveHours / 8) * 100) / 100;
-        const fmtDayCell = (v) => (Number.isInteger(v) ? '0" 天"' : '0.0#" 天"');
-        const fmtHourCell = (v) => (Number.isInteger(v) ? '0" h"' : '0.0#" h"');
+        // ==================== 表尾彙總（僅保留 4 項並加表頭，全部排於可見欄 J~U） ====================
+        const fmtUnitCell = (v, unit) => (Number.isInteger(v) ? `0" ${unit}"` : `0.0#" ${unit}"`);
+        const totalOtHoursResult = Math.round((colSum[12] || 0) * 100) / 100;
+        const specialLeaveDaysResult = Math.round(((colSum[16] || 0) / 8) * 100) / 100;
+        const otherLeaveHoursSum = [13, 14, 15, 18, 19, 20, 21].reduce((acc, idx) => acc + (colSum[idx] || 0), 0);
+        const otherLeaveDaysResult = Math.round((otherLeaveHoursSum / 8) * 100) / 100;
+        const totalTripDaysResult = colSum[17] || 0;
+
         const summaryCards = [
-          { startCol: 1,  endCol: 3,  label: '加班天數', value: otDaysCount,   numFmt: '0" 天"',                 bg: 'FFF9FAFB', color: 'FF111827' },
-          { startCol: 4,  endCol: 6,  label: '2小時內',  value: sumOtWithin2,  numFmt: fmtHourCell(sumOtWithin2),  bg: 'FFFFFBEB', color: 'FF92400E' },
-          { startCol: 7,  endCol: 9,  label: '超過2小時', value: sumOtOver2,    numFmt: fmtHourCell(sumOtOver2),    bg: 'FFFEF2F2', color: 'FFB91C1C' },
-          { startCol: 10, endCol: 12, label: '線上加班', value: sumOnlineOt,   numFmt: fmtHourCell(sumOnlineOt),   bg: 'FFEEF2FF', color: 'FF4338CA' },
-          { startCol: 13, endCol: 15, label: '休假合計', value: sumLeaveHours, numFmt: fmtHourCell(sumLeaveHours), bg: 'FFFFF7ED', color: 'FFC2410C' },
-          { startCol: 16, endCol: 18, label: '今年休假總計', value: ytdLeaveDays, numFmt: fmtDayCell(ytdLeaveDays), bg: 'FFF0FDFA', color: 'FF115E59' },
+          {
+            startCol: 10, endCol: 12, // J~L
+            label: '總加班時數',
+            value: { formula: `L${sumRowNum}`, result: totalOtHoursResult },
+            numFmt: fmtUnitCell(totalOtHoursResult, 'h'),
+            bg: 'FFEEF2FF', color: 'FF3730A3',
+          },
+          {
+            startCol: 13, endCol: 15, // M~O
+            label: '總特休天數',
+            value: { formula: `P${sumRowNum}/8`, result: specialLeaveDaysResult },
+            numFmt: fmtUnitCell(specialLeaveDaysResult, '天'),
+            bg: 'FFF0FDFA', color: 'FF115E59',
+          },
+          {
+            startCol: 16, endCol: 18, // P~R
+            label: '總病假及其他假天數',
+            value: { formula: `(SUM(M${sumRowNum}:O${sumRowNum})+SUM(R${sumRowNum}:U${sumRowNum}))/8`, result: otherLeaveDaysResult },
+            numFmt: fmtUnitCell(otherLeaveDaysResult, '天'),
+            bg: 'FFFFF7ED', color: 'FFC2410C',
+          },
+          {
+            startCol: 19, endCol: 21, // S~U
+            label: '總出差天數',
+            value: { formula: `Q${sumRowNum}`, result: totalTripDaysResult },
+            numFmt: fmtUnitCell(totalTripDaysResult, '天'),
+            bg: 'FFF0F9FF', color: 'FF0369A1',
+          },
         ];
 
-        const sumLabelRow = ws.addRow([]);
-        const sumValueRow = ws.addRow([]);
-        sumLabelRow.height = 20;
+        const sumLabelRowNum = sumRowNum + 2; // 與「時數」列間隔 1 列空白，確保絕不重疊
+        const sumValueRowNum = sumRowNum + 3;
+        const sumLabelRow = ws.getRow(sumLabelRowNum);
+        const sumValueRow = ws.getRow(sumValueRowNum);
+        sumLabelRow.height = 22;
         sumValueRow.height = 24;
 
         summaryCards.forEach(card => {
-          ws.mergeCells(sumLabelRow.number, card.startCol, sumLabelRow.number, card.endCol);
-          ws.mergeCells(sumValueRow.number, card.startCol, sumValueRow.number, card.endCol);
+          ws.mergeCells(sumLabelRowNum, card.startCol, sumLabelRowNum, card.endCol);
+          ws.mergeCells(sumValueRowNum, card.startCol, sumValueRowNum, card.endCol);
 
           const lblCell = sumLabelRow.getCell(card.startCol);
           lblCell.value = card.label;
-          lblCell.font = { name: '新細明體', size: 10, bold: true, color: { argb: card.color } };
+          lblCell.font = { name: '新細明體', size: 11, bold: true, color: { argb: card.color } };
           lblCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
           const valCell = sumValueRow.getCell(card.startCol);
@@ -8253,23 +8326,9 @@
           }
         }
 
-        const cntRowNum = lastDataRow + 2;
-        const cntRow = ws.getRow(cntRowNum);
-        cntRow.height = 19;
-        cntRow.getCell(3).value = '次數';
-        for (let c = 1; c <= 22; c++) {
-          const cell = cntRow.getCell(c);
-          cell.font = { name: '新細明體', size: 11 };
-          cell.alignment = { horizontal: 'left', vertical: 'middle' };
-          cell.border = thinBorder;
-          if (c >= 12 && c <= 21) {
-            const colL = colLetters[c];
-            cell.value = { formula: `COUNT(${colL}2:${colL}${lastDataRow})`, result: colCnt[c] };
-            cell.numFmt = '000';
-          }
-        }
+        
         // ==================== 薪資輸入（B4）與加班費／出差費自動計算公式區（A4:B13） ====================
-        const tripDaysResult = colCnt[17] || 0;
+        const tripDaysResult = colSum[17] || 0;
         const initWithin2 = typeof sumOtWithin2 !== 'undefined' ? sumOtWithin2 : 0;
         const initOver2 = typeof sumOtOver2 !== 'undefined' ? sumOtOver2 : 0;
         const payrollCalcRows = [
@@ -8278,9 +8337,9 @@
             labelBg: 'FFFEF08A', valBg: 'FFFEF9C3', bold: true, color: 'FF854D0E',
           },
           {
-            r: 5, label: '基本時薪', value: { formula: 'IF(B4>0,B4/240,0)', result: 0 }, numFmt: '#,##0.00',
-            labelBg: 'FFF9FAFB', valBg: 'FFFFFFFF', bold: false, color: 'FF374151',
-          },
+       r: 5, label: '基本時薪', value: { formula: 'IF(B4>0,ROUND(B4/240,0),0)', result: 0 }, numFmt: '#,##0',
+       labelBg: 'FFF9FAFB', valBg: 'FFFFFFFF', bold: false, color: 'FF374151',
+     },
           {
             r: 6, label: '加班2小時內(h)', value: { formula: `L${sumRowNum}-B7`, result: initWithin2 }, numFmt: '0.##',
             labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
@@ -8290,21 +8349,21 @@
             labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
           },
           {
-            r: 8, label: '加班費(×1.34)', value: { formula: 'IF(B4>0,ROUND((B4/240)*1.34*B6,0),0)', result: 0 }, numFmt: '#,##0',
-            labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
-          },
-          {
-            r: 9, label: '加班費(×1.67)', value: { formula: 'IF(B4>0,ROUND((B4/240)*1.67*B7,0),0)', result: 0 }, numFmt: '#,##0',
-            labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
-          },
+       r: 8, label: '加班費(×1.34)', value: { formula: 'IF(B4>0,ROUND(B5*1.34*B6,0),0)', result: 0 }, numFmt: '#,##0',
+       labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
+     },
+     {
+       r: 9, label: '加班費(×1.67)', value: { formula: 'IF(B4>0,ROUND(B5*1.67*B7,0),0)', result: 0 }, numFmt: '#,##0',
+       labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
+     },
           {
             r: 10, label: '加班費小計', value: { formula: 'B8+B9', result: 0 }, numFmt: '#,##0',
             labelBg: 'FFEEF2FF', valBg: 'FFEEF2FF', bold: true, color: 'FF3730A3',
           },
           {
-            r: 11, label: '出差天數', value: { formula: `Q${cntRowNum}`, result: tripDaysResult }, numFmt: '0.##',
-            labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
-          },
+       r: 11, label: '出差天數', value: { formula: `Q${sumRowNum}`, result: tripDaysResult }, numFmt: '0',
+       labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
+     },
           {
             r: 12, label: '出差費(×500)', value: { formula: 'B11*500', result: tripDaysResult * 500 }, numFmt: '#,##0',
             labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
@@ -9300,6 +9359,9 @@
         : '';
       const timeBadge = (leave && !full && leaveInfo && leaveInfo.timeRange)
         ? '<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">' + escapeHtml(leaveInfo.timeRange) + '</span>'
+        : '';
+        const proxyBadge = proxyName
+        ? '<span class="text-xs px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-medium">代理人：' + escapeHtml(proxyName) + '</span>'
         : '';
       const makeupBadge = eMakeupLabel
         ? '<span class="text-xs px-2 py-0.5 rounded bg-indigo-50 text-[#4F46E5] font-medium tabular-nums">補打卡：' + escapeHtml(eMakeupLabel) + '</span>'

@@ -8054,7 +8054,7 @@
         const effectivePunchMap = isTainanOnsiteUser(u)
        ? buildOnsitePunchMapFromEntries(u.id, myMonthEntries)
        : pMap;
-     const effectiveHasPunch = isTainanOnsiteUser(u)
+       const effectiveHasPunch = isTainanOnsiteUser(u)
        ? effectivePunchMap.size > 0
        : hasMonthPunch;
         let otDaysCount = 0;
@@ -8062,7 +8062,7 @@
         let sumOtOver2 = 0;
         let sumOnlineOt = 0;
         let sumLeaveHours = 0;
-     const makeupMap = (!isTainanOnsiteUser(u) && effectiveHasPunch)
+       const makeupMap = (!isTainanOnsiteUser(u) && effectiveHasPunch)
           ? buildMakeupPunchMapFromEntries(u.id, myMonthEntries)
           : new Map();
         const effectiveHasPunchWithMakeup = effectiveHasPunch;
@@ -8188,24 +8188,7 @@
               colCnt[cIdx] += 1;
             }
           });
-          const lastDataRow = datesToList.length + 1;
-
-        const sumRowNum = lastDataRow + 1;
-        const sumRow = ws.getRow(sumRowNum);
-        sumRow.height = 19;
-        sumRow.getCell(3).value = '時數';
-        for (let c = 1; c <= 22; c++) {
-          const cell = sumRow.getCell(c);
-          cell.font = { name: '新細明體', size: 11 };
-          cell.alignment = { horizontal: 'left', vertical: 'middle' };
-          cell.border = thinBorder;
-          if (c >= 12 && c <= 21) {
-            const colL = colLetters[c];
-            cell.value = { formula: `SUM(${colL}2:${colL}${lastDataRow})`, result: colSum[c] };
-            cell.numFmt = c === 12 ? '0.##' : '0.00';
-          }
-        }
-
+          
           const vColParts = [];
           if (item.holidayName) vColParts.push(`【國定假日】${item.holidayName}`);
           if (item.otherNotes.length > 0) vColParts.push(item.otherNotes.join('；'));
@@ -8253,7 +8236,23 @@
 
           if (item.isUncomputable || item.isOtMismatch) row.getCell(12).fill = lightOrangeFill;
         });
-        
+        const lastDataRow = datesToList.length + 1;
+
+        const sumRowNum = lastDataRow + 1;
+        const sumRow = ws.getRow(sumRowNum);
+        sumRow.height = 19;
+        sumRow.getCell(3).value = '時數';
+        for (let c = 1; c <= 22; c++) {
+          const cell = sumRow.getCell(c);
+          cell.font = { name: '新細明體', size: 11 };
+          cell.alignment = { horizontal: 'left', vertical: 'middle' };
+          cell.border = thinBorder;
+          if (c >= 12 && c <= 21) {
+            const colL = colLetters[c];
+            cell.value = { formula: `SUM(${colL}2:${colL}${lastDataRow})`, result: colSum[c] };
+            cell.numFmt = c === 12 ? '0.##' : '0.00';
+          }
+        }
             
         // ==================== 薪資輸入（B4）與加班費／出差費自動計算公式區（A4:B13） ====================
         const tripDaysResult = colSum[17] || 0;

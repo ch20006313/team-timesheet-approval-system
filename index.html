@@ -8188,6 +8188,23 @@
               colCnt[cIdx] += 1;
             }
           });
+          const lastDataRow = datesToList.length + 1;
+
+        const sumRowNum = lastDataRow + 1;
+        const sumRow = ws.getRow(sumRowNum);
+        sumRow.height = 19;
+        sumRow.getCell(3).value = '時數';
+        for (let c = 1; c <= 22; c++) {
+          const cell = sumRow.getCell(c);
+          cell.font = { name: '新細明體', size: 11 };
+          cell.alignment = { horizontal: 'left', vertical: 'middle' };
+          cell.border = thinBorder;
+          if (c >= 12 && c <= 21) {
+            const colL = colLetters[c];
+            cell.value = { formula: `SUM(${colL}2:${colL}${lastDataRow})`, result: colSum[c] };
+            cell.numFmt = c === 12 ? '0.##' : '0.00';
+          }
+        }
 
           const vColParts = [];
           if (item.holidayName) vColParts.push(`【國定假日】${item.holidayName}`);
@@ -8235,6 +8252,73 @@
           }
 
           if (item.isUncomputable || item.isOtMismatch) row.getCell(12).fill = lightOrangeFill;
+        });
+        
+            
+        // ==================== 薪資輸入（B4）與加班費／出差費自動計算公式區（A4:B13） ====================
+        const tripDaysResult = colSum[17] || 0;
+        const initWithin2 = typeof sumOtWithin2 !== 'undefined' ? sumOtWithin2 : 0;
+        const initOver2 = typeof sumOtOver2 !== 'undefined' ? sumOtOver2 : 0;
+        const payrollCalcRows = [
+          {
+            r: 4, label: '月薪（填寫）', value: null, numFmt: '#,##0',
+            labelBg: 'FFFEF08A', valBg: 'FFFEF9C3', bold: true, color: 'FF854D0E',
+          },
+          {
+       r: 5, label: '基本時薪', value: { formula: 'IF(B4>0,ROUND(B4/240,0),0)', result: 0 }, numFmt: '#,##0',
+       labelBg: 'FFF9FAFB', valBg: 'FFFFFFFF', bold: false, color: 'FF374151',
+     },
+          {
+            r: 6, label: '加班2小時內(h)', value: { formula: `L${sumRowNum}-B7`, result: initWithin2 }, numFmt: '0.##',
+            labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
+          },
+          {
+            r: 7, label: '加班超過2小時(h)', value: { formula: `SUMIF(L2:L${lastDataRow},">2")-2*COUNTIF(L2:L${lastDataRow},">2")`, result: initOver2 }, numFmt: '0.##',
+            labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
+          },
+          {
+       r: 8, label: '加班費(×1.34)', value: { formula: 'IF(B4>0,ROUND(B5*1.34*B6,0),0)', result: 0 }, numFmt: '#,##0',
+       labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
+     },
+     {
+       r: 9, label: '加班費(×1.67)', value: { formula: 'IF(B4>0,ROUND(B5*1.67*B7,0),0)', result: 0 }, numFmt: '#,##0',
+       labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
+     },
+          {
+            r: 10, label: '加班費小計', value: { formula: 'B8+B9', result: 0 }, numFmt: '#,##0',
+            labelBg: 'FFEEF2FF', valBg: 'FFEEF2FF', bold: true, color: 'FF3730A3',
+          },
+          {
+       r: 11, label: '出差天數', value: { formula: `Q${sumRowNum}`, result: tripDaysResult }, numFmt: '0',
+       labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
+     },
+          {
+            r: 12, label: '出差費(×500)', value: { formula: 'B11*500', result: tripDaysResult * 500 }, numFmt: '#,##0',
+            labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
+          },
+          {
+            r: 13, label: '應發總計', value: { formula: 'B4+B10+B12', result: tripDaysResult * 500 }, numFmt: '#,##0',
+            labelBg: 'FFECFDF5', valBg: 'FFECFDF5', bold: true, color: 'FF065F46',
+          },
+        ];
+
+        payrollCalcRows.forEach((item) => {
+          const rObj = ws.getRow(item.r);
+          const lblCell = rObj.getCell(1);
+          const valCell = rObj.getCell(2);
+
+          lblCell.value = item.label;
+          lblCell.font = { name: '新細明體', size: 11, bold: item.bold, color: { argb: item.color } };
+          lblCell.alignment = { horizontal: 'left', vertical: 'middle' };
+          lblCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.labelBg } };
+          lblCell.border = thinBorder;
+
+          valCell.value = item.value;
+          valCell.numFmt = item.numFmt;
+          valCell.font = { name: '新細明體', size: 11, bold: item.bold, color: { argb: item.color } };
+          valCell.alignment = { horizontal: 'right', vertical: 'middle' };
+          valCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.valBg } };
+          valCell.border = thinBorder;
         });
         // ==================== 表尾彙總（僅保留 4 項並加表頭，全部排於可見欄 J~U） ====================
         const fmtUnitCell = (v, unit) => (Number.isInteger(v) ? `0" ${unit}"` : `0.0#" ${unit}"`);
@@ -8306,91 +8390,6 @@
             lc.border = thinBorder;
             vc.border = thinBorder;
           }
-        });
-
-        const lastDataRow = datesToList.length + 1;
-
-        const sumRowNum = lastDataRow + 1;
-        const sumRow = ws.getRow(sumRowNum);
-        sumRow.height = 19;
-        sumRow.getCell(3).value = '時數';
-        for (let c = 1; c <= 22; c++) {
-          const cell = sumRow.getCell(c);
-          cell.font = { name: '新細明體', size: 11 };
-          cell.alignment = { horizontal: 'left', vertical: 'middle' };
-          cell.border = thinBorder;
-          if (c >= 12 && c <= 21) {
-            const colL = colLetters[c];
-            cell.value = { formula: `SUM(${colL}2:${colL}${lastDataRow})`, result: colSum[c] };
-            cell.numFmt = c === 12 ? '0.##' : '0.00';
-          }
-        }
-
-        
-        // ==================== 薪資輸入（B4）與加班費／出差費自動計算公式區（A4:B13） ====================
-        const tripDaysResult = colSum[17] || 0;
-        const initWithin2 = typeof sumOtWithin2 !== 'undefined' ? sumOtWithin2 : 0;
-        const initOver2 = typeof sumOtOver2 !== 'undefined' ? sumOtOver2 : 0;
-        const payrollCalcRows = [
-          {
-            r: 4, label: '月薪（填寫）', value: null, numFmt: '#,##0',
-            labelBg: 'FFFEF08A', valBg: 'FFFEF9C3', bold: true, color: 'FF854D0E',
-          },
-          {
-       r: 5, label: '基本時薪', value: { formula: 'IF(B4>0,ROUND(B4/240,0),0)', result: 0 }, numFmt: '#,##0',
-       labelBg: 'FFF9FAFB', valBg: 'FFFFFFFF', bold: false, color: 'FF374151',
-     },
-          {
-            r: 6, label: '加班2小時內(h)', value: { formula: `L${sumRowNum}-B7`, result: initWithin2 }, numFmt: '0.##',
-            labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
-          },
-          {
-            r: 7, label: '加班超過2小時(h)', value: { formula: `SUMIF(L2:L${lastDataRow},">2")-2*COUNTIF(L2:L${lastDataRow},">2")`, result: initOver2 }, numFmt: '0.##',
-            labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
-          },
-          {
-       r: 8, label: '加班費(×1.34)', value: { formula: 'IF(B4>0,ROUND(B5*1.34*B6,0),0)', result: 0 }, numFmt: '#,##0',
-       labelBg: 'FFFFFBEB', valBg: 'FFFFFFFF', bold: false, color: 'FF92400E',
-     },
-     {
-       r: 9, label: '加班費(×1.67)', value: { formula: 'IF(B4>0,ROUND(B5*1.67*B7,0),0)', result: 0 }, numFmt: '#,##0',
-       labelBg: 'FFFEF2F2', valBg: 'FFFFFFFF', bold: false, color: 'FFB91C1C',
-     },
-          {
-            r: 10, label: '加班費小計', value: { formula: 'B8+B9', result: 0 }, numFmt: '#,##0',
-            labelBg: 'FFEEF2FF', valBg: 'FFEEF2FF', bold: true, color: 'FF3730A3',
-          },
-          {
-       r: 11, label: '出差天數', value: { formula: `Q${sumRowNum}`, result: tripDaysResult }, numFmt: '0',
-       labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
-     },
-          {
-            r: 12, label: '出差費(×500)', value: { formula: 'B11*500', result: tripDaysResult * 500 }, numFmt: '#,##0',
-            labelBg: 'FFF0F9FF', valBg: 'FFFFFFFF', bold: false, color: 'FF0369A1',
-          },
-          {
-            r: 13, label: '應發總計', value: { formula: 'B4+B10+B12', result: tripDaysResult * 500 }, numFmt: '#,##0',
-            labelBg: 'FFECFDF5', valBg: 'FFECFDF5', bold: true, color: 'FF065F46',
-          },
-        ];
-
-        payrollCalcRows.forEach((item) => {
-          const rObj = ws.getRow(item.r);
-          const lblCell = rObj.getCell(1);
-          const valCell = rObj.getCell(2);
-
-          lblCell.value = item.label;
-          lblCell.font = { name: '新細明體', size: 11, bold: item.bold, color: { argb: item.color } };
-          lblCell.alignment = { horizontal: 'left', vertical: 'middle' };
-          lblCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.labelBg } };
-          lblCell.border = thinBorder;
-
-          valCell.value = item.value;
-          valCell.numFmt = item.numFmt;
-          valCell.font = { name: '新細明體', size: 11, bold: item.bold, color: { argb: item.color } };
-          valCell.alignment = { horizontal: 'right', vertical: 'middle' };
-          valCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: item.valBg } };
-          valCell.border = thinBorder;
         });
       });
 
